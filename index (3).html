@@ -1,0 +1,1356 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Terra Firme</title>
+<meta name="claude:search" content="Simulador 3D para planejar levantamentos com drone em topografia e cartografia. A pessoa crava alvos de controle (GCP) no terreno, ajusta o voo e vê na hora o erro vertical previsto do mapa: o que cumpre a tolerância aparece como terra, o resto como mar. Inclui otimizador de posição dos alvos, classe PEC-PCD, importação de pontos e exportação de coordenadas. Também: planejador de GCP, ajustamento por feixes, aerofotogrametria.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@400;500;600;700&amp;display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,500..700;1,6..72,500..700&amp;display=swap">
+<style>
+:root{color-scheme:light;--campo:#97d6e1;--folha:#fff;--tinta:#05303c;--suave:#45636c;--linha:#c9dde1;--fita:#d9006a;--sobre:#fff;--agua:#0f5f8c;--terra:#a8481b;--m1:#d3f0ee;--m2:#7cc5d3;--m3:#2f8aac;--m4:#0f4f78;--t1:#fdeebf;--t2:#f3c878;--t3:#de9350;--t4:#bd5c2b;--solo:#8f4322}
+@supports (color:light-dark(red,blue)){:root{color-scheme:light dark;--campo:light-dark(#97d6e1,#0a3a48);--folha:light-dark(#fff,#06212a);--tinta:light-dark(#05303c,#e3f3f4);--suave:light-dark(#45636c,#9dbbc2);--linha:light-dark(#c9dde1,#1c4552);--fita:light-dark(#d9006a,#ff5c9e);--sobre:light-dark(#fff,#2b0014);--agua:light-dark(#0f5f8c,#83cbe0);--terra:light-dark(#a8481b,#f0a568);--m1:light-dark(#d3f0ee,#a5d8dc);--m2:light-dark(#7cc5d3,#58a9bc);--m3:light-dark(#2f8aac,#21769a);--m4:light-dark(#0f4f78,#0d466c);--t1:light-dark(#fdeebf,#f6e2ad);--t2:light-dark(#f3c878,#e6b768);--t3:light-dark(#de9350,#cf8446);--t4:light-dark(#bd5c2b,#a9512a);--solo:light-dark(#8f4322,#7a3b20)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--folha);color:var(--tinta);font:16px/1.5 Barlow,"Segoe UI",system-ui,sans-serif;overflow:hidden;-webkit-text-size-adjust:100%}
+h1,h2,h3,p,table,figure{margin:0}h1,h2,h3{font-family:Newsreader,Georgia,serif;font-weight:600;line-height:1.1;text-wrap:balance}h2{font-size:25px}
+button,input,select,textarea{font:inherit;color:inherit}button{cursor:pointer}
+:focus-visible{outline:3px solid var(--fita);outline-offset:2px}
+[hidden]{display:none!important}.scroll{overflow-x:auto}.suave{color:var(--suave)}
+#app{height:100%;display:grid;grid-template-rows:minmax(320px,55%) minmax(0,1fr)}
+@media(min-width:880px),(orientation:landscape) and (max-height:520px){#app{grid-template:100%/minmax(0,1fr) minmax(320px,430px)}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<main id="app">
+
+<style>
+#palco{position:relative;background:var(--campo);overflow:hidden;display:flex;flex-direction:column;isolation:isolate}
+#tela{position:absolute;inset:0;width:100%;height:100%;z-index:-2;touch-action:none;cursor:grab;outline-offset:-4px}#tela:active{cursor:grabbing}
+#sobre{position:absolute;inset:0;z-index:-1;pointer-events:none;overflow:hidden}
+#palco header{display:flex;align-items:center;gap:10px;padding:10px 16px 0}
+#palco header p{flex:1;font-size:17px;font-weight:500;padding-top:.35em}#palco h1{font-size:clamp(27px,4vw,40px);letter-spacing:-.01em}
+@media(max-width:699px){#palco header p{font-size:0}}
+#locais{display:flex;gap:6px;padding:8px 16px 6px;scrollbar-width:none}
+#locais button{flex:none;min-height:44px;padding:0 14px;border:0;border-radius:4px;background:color-mix(in srgb,var(--folha) 62%,transparent);font-weight:500}
+#locais button[aria-pressed=true]{background:var(--tinta);color:var(--folha)}
+#pe{margin-top:auto;display:flex;align-items:flex-end;gap:8px;padding:0 16px 12px;pointer-events:none}#pe>*{pointer-events:auto}
+.troca{display:flex;border-radius:4px;overflow:hidden;background:var(--folha)}
+.troca button{min-height:44px;min-width:44px;padding:0 12px;border:0;background:none;font-weight:500}
+.troca button+button{border-left:1px solid var(--campo)}.troca button[aria-pressed=true]{background:var(--tinta);color:var(--folha)}
+.bola{width:44px;height:44px;border:0;border-radius:50%;background:var(--folha);padding:0;display:grid;place-items:center}#norte svg{width:34px;height:34px}#desfazer{margin-left:auto}#desfazer svg{width:24px;height:24px}#desfazer:disabled{opacity:.4;cursor:default}
+@media(max-width:379px){.troca button{padding:0 8px}#pe{gap:6px}}
+#aviso{position:absolute;left:50%;bottom:64px;translate:-50% 0;width:max-content;max-width:calc(100% - 32px);padding:8px 14px;border-radius:4px;background:var(--tinta);color:var(--folha);font-weight:500;text-align:center;transition:opacity .3s}
+#aviso.some{opacity:0;pointer-events:none}
+#barra{position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--fita);transform-origin:0 50%;scale:0 1;transition:scale .4s,opacity .4s}
+.alvo{position:absolute;left:0;top:0;width:48px;height:66px;margin:-58px 0 0 -24px;padding:0;border:0;background:none;pointer-events:auto;touch-action:none;cursor:grab;transition:opacity .2s}
+.alvo svg{width:100%;height:100%;overflow:visible;display:block}.alvo text{font:700 13px Barlow,sans-serif;fill:var(--sobre);text-anchor:middle}
+.alvo .haste{stroke:var(--tinta);stroke-width:2.4}.alvo .bandeira{fill:var(--fita);stroke:var(--folha);stroke-width:1.2}.alvo[aria-pressed=true] .bandeira{stroke:var(--tinta);stroke-width:3}
+.alvo.oculto{opacity:.4}.alvo:focus-visible{outline:none}
+.rotulo{position:absolute;left:0;top:0;white-space:nowrap;line-height:1.05;color:#05303c;paint-order:stroke;text-shadow:1px 1px 0 #fff,-1px 1px 0 #fff,1px -1px 0 #fff,-1px -1px 0 #fff,0 0 5px #fff}
+#pior3d{text-align:center;translate:-50% -50%;font:italic 600 21px Newsreader,serif}#pior3d small{display:block;font-size:15px}
+.cota3d{translate:-50% -50%;font-weight:600;font-size:14px;color:var(--tinta);text-shadow:none}
+</style>
+<section id="palco" aria-label="Terreno">
+  <canvas id="tela" tabindex="0" aria-label="Terreno em 3D com o erro previsto do mapa. Setas giram, mais e menos aproximam."></canvas>
+  <div id="sobre"></div>
+  <header><h1>Terra Firme</h1><p>Onde cravar os alvos antes do voo do drone</p></header>
+  <nav id="locais" class="scroll" aria-label="Terrenos"></nav>
+  <div id="pe">
+    <div class="troca" role="group" aria-label="Vista"><button id="v3d" aria-pressed="true">3D</button><button id="vplanta" aria-pressed="false">Planta</button></div>
+    <div class="troca" role="group" aria-label="Camadas"><button id="bvoo" aria-pressed="false">Voo</button><button id="bmov" aria-pressed="true">Balanço</button></div>
+    <button id="desfazer" class="bola" aria-label="Desfazer" disabled><svg viewBox="0 0 24 24" fill="none" stroke="var(--tinta)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4 3.5 8.5 8 13M4 8.5h9.5a6 6 0 0 1 0 12H9"/></svg></button><button id="norte" class="bola" aria-label="Voltar para a vista inicial"><svg viewBox="-17 -17 34 34"><path d="M0-14 6 4 0 1-6 4Z" fill="var(--fita)"/><text y="14" text-anchor="middle" style="font:700 10px Barlow,sans-serif;fill:var(--tinta)">N</text></svg></button>
+  </div>
+  <p id="aviso" role="status">O relevo balança onde o mapa pode errar</p>
+  <div id="barra"></div>
+</section>
+
+<style>
+#painel{overflow-y:auto;overscroll-behavior:contain;padding:18px 16px 40px;display:grid;gap:34px;align-content:start;scrollbar-width:thin}
+#painel>section{display:grid;gap:12px}
+#resultado{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;margin-top:5px}
+#pior{font-family:Newsreader,Georgia,serif;font-size:clamp(46px,13.5vw,60px);line-height:1;font-weight:600;font-variant-numeric:lining-nums;letter-spacing:-.02em}
+#pior.agua{font-style:italic;color:var(--agua)}#pior.terra{color:var(--terra)}
+#resultado span{font-size:17px;font-weight:500}
+#resultado,#frase{transition:opacity .2s}.velho #resultado,.velho #frase{opacity:.35}
+#regua{position:relative;height:99px;margin:0 2px}
+#faixas{position:absolute;left:0;right:0;top:29px;height:26px;border-radius:3px;overflow:hidden;display:flex;justify-content:space-between;padding:0 9px;color:#fff;font-weight:600;font-size:15px;line-height:25px}#faixas span{transition:opacity .15s}
+#regua input{-webkit-appearance:none;appearance:none;position:absolute;left:-11px;right:-11px;width:calc(100% + 22px);top:20px;height:44px;margin:0;background:none;cursor:ew-resize}
+#regua input::-webkit-slider-thumb{-webkit-appearance:none;width:22px;height:44px;border-radius:4px;background:var(--folha);border:3px solid var(--tinta)}
+#regua input::-moz-range-thumb{width:16px;height:38px;border-radius:4px;background:var(--folha);border:3px solid var(--tinta)}
+#regua .m{position:absolute;top:0;translate:-50% 0;font-weight:600;font-size:14px;line-height:18px;white-space:nowrap}#regua .m.n::after{content:none}#regua .m::after{content:"";position:absolute;left:50%;top:25px;border:5px solid transparent;border-top-color:var(--tinta);translate:-50% 0;margin-top:-3px}
+#regua .p{position:absolute;top:67px;translate:-50% 0;font-size:13px;line-height:1.15;text-align:center;color:var(--suave);white-space:nowrap}#regua .p:not(.leg)::before{content:"";position:absolute;left:50%;top:-9px;height:7px;border-left:1.5px solid var(--suave)}
+.linha{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.b{min-height:46px;padding:8px 16px;border-radius:4px;border:1.5px solid var(--tinta);background:none;font-weight:600;line-height:1.2}
+.b:disabled{border-color:var(--linha);color:var(--suave);cursor:default}.b.forte{background:var(--fita);border-color:var(--fita);color:var(--sobre)}.b.forte:disabled{background:none;border-color:var(--linha);color:var(--suave)}
+#acao{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px}#acao2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;margin-top:-4px}#acao .b,#acao2 .b{padding:4px 12px}
+.passo{display:flex;align-items:center;border:1.5px solid var(--tinta);border-radius:4px}.passo button{width:46px;height:44px;border:0;background:none;font-size:24px;line-height:1}.passo output{min-width:70px;text-align:center;font-weight:600}
+#ficha{padding:12px 14px;border-radius:4px;background:color-mix(in srgb,var(--campo) 38%,var(--folha));display:grid;gap:6px}#ficha h3{font-size:19px}
+#ficha .b{justify-self:start}
+</style>
+<section id="painel" aria-label="Controles e resultados">
+  <section aria-label="Resultado">
+    <div id="importar" hidden>
+      <h2>Meu terreno</h2>
+      <p style="margin:8px 0 10px">Cole ou envie os pontos do levantamento: ponto, E, N e cota, um por linha. Também vale latitude, longitude e altitude em graus. O arquivo fica só neste aparelho.</p>
+      <textarea id="texto" rows="5" aria-label="Pontos do terreno" placeholder="1;245678,90;7915234,12;812,33" style="width:100%;padding:10px;border:1.5px solid var(--suave);border-radius:4px;background:var(--folha);font-size:16px"></textarea>
+      <div class="linha" style="margin-top:8px"><button class="b forte" id="usar">Usar estes pontos</button><label class="b" style="cursor:pointer;display:inline-flex;align-items:center">Enviar arquivo<input id="arquivo" type="file" accept=".csv,.txt,.xyz,.asc,.pts" style="position:absolute;opacity:0;width:1px;height:1px"></label><button class="b" id="modelo">Ver com pontos de exemplo</button></div>
+      <p id="erroimp" role="alert" style="margin-top:8px;font-weight:600"></p>
+    </div>
+    <div>
+      <p style="font-weight:500">Erro de altura previsto para este mapa</p>
+      <div id="resultado"><strong id="pior" class="agua">±–</strong><span>no pior ponto</span></div>
+      <p id="frase" style="margin-top:4px">Calculando o ajustamento do bloco…</p>
+    </div>
+    <div id="regua">
+      <span class="m n" id="mtol"></span><span class="m" id="mpior" hidden></span>
+      <div id="faixas"><span>firme</span><span>solto</span></div>
+      <input id="tol" type="range" min="0" max="1000" step="1" aria-label="Tolerância vertical">
+      <div id="marcas"></div>
+    </div>
+    <div id="acao"><div class="passo"><button id="menos" aria-label="Tirar o alvo que menos ajuda">−</button><output id="nalvos">4 alvos</output><button id="mais" aria-label="Cravar mais um alvo onde mais ajuda">+</button></div><button class="b forte" id="melhor" disabled>Achar a melhor posição</button></div>
+        <div id="acao2"><button class="b" id="minimo" disabled>Procurando o mínimo…</button><button class="b" id="folga" disabled>Com folga</button></div>
+    <p id="dica" class="suave"></p>
+    <div id="ficha" hidden><h3 id="ftitulo"></h3><p id="ftexto"></p><button class="b" id="tirar">Tirar este alvo</button></div>
+  </section>
+
+  <style>
+  #curva{width:100%;height:230px;display:block;touch-action:pan-y}#curva text{font:500 13px Barlow,sans-serif;fill:var(--tinta)}#curva .g{cursor:pointer}#curva .g:hover .col,#curva .g:focus-visible .col{fill:var(--tinta);opacity:.09}#curva .col{opacity:0}
+  </style>
+  <section aria-label="Quantos alvos">
+    <h2 id="tcurva">Quantos alvos valem a pena</h2>
+    <svg id="curva" role="group" aria-label="Erro no pior ponto para cada número de alvos"></svg>
+    <p class="suave">Toque numa coluna para usar o melhor arranjo com aquele número de alvos.</p>
+  </section>
+
+  <style>
+  .campo{display:grid;gap:2px}.campo label,.campo .r{display:flex;justify-content:space-between;gap:10px;font-weight:500}.campo output{font-weight:600;font-variant-numeric:tabular-nums}
+  .campo input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:44px;margin:0;background:linear-gradient(var(--linha),var(--linha)) 0 50%/100% 6px no-repeat;cursor:pointer}
+  .campo input::-webkit-slider-thumb{-webkit-appearance:none;width:26px;height:26px;border-radius:50%;background:var(--tinta);border:0}.campo input::-moz-range-thumb{width:26px;height:26px;border-radius:50%;background:var(--tinta);border:0}
+  select{width:100%;min-height:46px;padding:0 12px;border:1.5px solid var(--tinta);border-radius:4px;background:var(--folha);font-weight:500}
+  .chave{display:flex;gap:12px;align-items:center;min-height:52px;padding:5px 0;cursor:pointer}.chave input{flex:none;-webkit-appearance:none;appearance:none;width:46px;height:28px;margin:0;border-radius:14px;background:var(--linha);position:relative;transition:background .15s;cursor:pointer}
+  .chave input::after{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;border-radius:50%;background:var(--folha);transition:left .15s}.chave input:checked{background:var(--tinta)}.chave input:checked::after{left:21px}
+  .chave span{display:grid;line-height:1.25}.chave b{font-weight:600}
+  </style>
+  <section aria-label="Voo">
+    <div><h2 id="tvoo">Voo</h2><p id="svoo" class="suave" style="margin-top:4px"></p></div>
+    <div class="campo"><label for="camera">Câmera</label><select id="camera"></select></div>
+    <div id="deslizes" style="display:grid;gap:6px"></div>
+    <div id="chaves"></div>
+  </section>
+
+  <style>
+  table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{padding:9px 6px;border-bottom:1px solid var(--linha);text-align:right;font-weight:500}th:first-child,td:first-child{text-align:left;padding-left:0}th{color:var(--suave);font-weight:500;font-size:14px;line-height:1.25}caption{text-align:left;font-weight:600;padding-bottom:4px}
+  #pec td b{display:inline-block;min-width:34px;padding:3px 0;border-radius:3px;text-align:center;font-weight:700}#pec .A{background:var(--t4);color:#fff}#pec .B{background:var(--t2);color:#05303c}#pec .C,#pec .D{background:var(--m2);color:#05303c}#pec .N{color:var(--suave);font-weight:500}
+  a{color:var(--agua)}
+  </style>
+  <section aria-label="Norma">
+    <h2 id="tpec">O que este mapa atende</h2>
+    <table id="pec"></table>
+    <p class="suave">Classe prevista no PEC-PCD, a norma brasileira de exatidão cartográfica. Quem comprova são os pontos de verificação medidos em campo.</p>
+  </section>
+
+  <section aria-label="Levar a campo">
+    <h2>Levar a campo</h2>
+    <div class="scroll"><table id="coords"></table></div>
+    <p id="base" class="suave"></p>
+    <div class="linha"><button class="b" id="copiar">Copiar coordenadas</button><button class="b" id="baixar" hidden>Baixar CSV</button></div>
+  </section>
+
+  <section aria-label="Como a previsão é feita">
+    <h2>Como a previsão é feita</h2>
+    <p>O plano de voo já diz onde cada foto será tirada e que pontos do chão ela enxerga. Com isso o app monta o ajustamento por feixes e calcula, sem nenhuma foto real, quanto cada ponto do mapa ainda pode se mexer. Os alvos são os pontos de controle (GCP), aquelas placas pintadas no chão: entram como medidas GNSS de ±1 cm na horizontal e ±2 cm na altura.</p>
+    <p>Os valores são de um desvio-padrão: cerca de dois em cada três pontos devem errar menos que isso. O balanço do relevo sorteia mapas possíveis e exagera o movimento para dar para ver.</p>
+    <p>A busca da melhor posição testa cerca de 180 lugares do terreno. O botão Com folga procura o arranjo que ainda cumpre a tolerância se qualquer alvo se perder: coberto por um carro, arrancado pelo vento ou medido errado.</p>
+    <p>Alvo só nos cantos costuma falhar porque fotos verticais confundem a distorção da lente com a curvatura do terreno, e o meio do bloco sobe ou desce como uma cúpula.</p>
+    <h3 style="font-size:20px;margin-top:8px">Conferido com levantamentos publicados</h3>
+    <div class="scroll"><table id="prova"></table></div>
+    <p class="suave">A força dos pontos de ligação foi calibrada com esses estudos. Com muitos alvos a previsão fica a poucos centímetros do medido; com poucos, acerta só a ordem de grandeza.</p>
+    <p>Mato alto, foto borrada, vento e alvo mal medido não entram na conta. Use para planejar e confirme com pontos de verificação.</p>
+    <p class="suave">Terrenos de exemplo fictícios, gerados por computador. <span id="exag"></span> Base: <span id="fontes"></span></p>
+  </section>
+</section>
+</main>
+
+<script id="motor">
+// Câmeras: foco e pixel em mm, quadro em px, dt = intervalo mínimo entre fotos (s)
+const CAMERAS = {
+  m3e: { nome: 'Mavic 3 Enterprise', f: 12.29, px: 0.0033, w: 5280, h: 3956, dt: 0.7 },
+  p4: { nome: 'Phantom 4 RTK / Pro', f: 8.8, px: 0.00241, w: 5472, h: 3648, dt: 2.5 },
+  mini: { nome: 'Mini 3 Pro / 4 Pro', f: 6.72, px: 0.0024, w: 4032, h: 3024, dt: 2 },
+  p1: { nome: 'Zenmuse P1 35 mm', f: 35, px: 0.0044, w: 8192, h: 5460, dt: 0.7 }
+};
+
+// Parâmetros do modelo de erro (px e m); nImg foi calibrado contra experimentos publicados
+const MODELO = {
+  maxFotos: 360, nImg: 80, sSup: 1.35, raios: 6, sMarca: 0.5, gnssH: 0.010, gnssV: 0.020,
+  livre: { bh: 2, bv: 4, eh: 5, ev: 10 },
+  rtk: { bh: 0.015, bv: 0.025, eh: 0.015, ev: 0.03 },
+  fRel: 0.005, pp: 20, dist: 30
+};
+
+const NG = 9; // parâmetros globais: foco, cx, cy, k1, k2, k3 e viés GNSS x, y, z
+
+const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+function acaso(i, j) { let h = (i * 374761393 + j * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; }
+function ruido(x, y) {
+  const i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j, u = a * a * (3 - 2 * a), v = b * b * (3 - 2 * b);
+  return (acaso(i, j) * (1 - u) + acaso(i + 1, j) * u) * (1 - v) + (acaso(i, j + 1) * (1 - u) + acaso(i + 1, j + 1) * u) * v;
+}
+const relevo = (x, y) => ruido(x, y) * 0.55 + ruido(x * 2.1 + 7, y * 2.1 + 3) * 0.28 + ruido(x * 4.3 + 1, y * 4.3 + 9) * 0.17;
+
+// Terrenos de exemplo (fictícios): cota(x,y) em metros, origem no centro da área
+const LOCAIS = {
+  loteamento: {
+    nome: 'Loteamento', L: 380, W: 280,
+    voo: { cam: 'm3e', H: 100, sf: 80, sl: 70 },
+    cota: (x, y) => 14 - 0.03 * x + 0.02 * y + 9 * relevo(x / 170 + 3, y / 170 + 8) - 7 * Math.exp(-((y + 0.25 * x + 95) ** 2) / 900)
+  },
+  mina: {
+    nome: 'Mina', L: 420, W: 330,
+    voo: { cam: 'm3e', H: 100, sf: 80, sl: 75 },
+    cota(x, y) {
+      const a = Math.atan2(y, x), r = Math.hypot(x / 1.25, y) * (1 + 0.07 * Math.sin(3 * a + 1) + 0.05 * Math.sin(5 * a));
+      let z = 62 + 5 * relevo(x / 120 + 11, y / 120 + 4);
+      for (let k = 0; k < 4; k++) z -= 13 * (1 - suave(56 + 24 * k, 65 + 24 * k, r));
+      return z + 14 * Math.exp(-((x + 165) ** 2 + (y - 120) ** 2) / 1500);
+    },
+    acesso(x, y) { return inclinacao(this, x, y) < 0.55 && Math.hypot((x - 6) / 1.4, y + 4) > 26; }
+  },
+  rodovia: {
+    nome: 'Rodovia', L: 860, W: 120,
+    voo: { cam: 'm3e', H: 80, sf: 80, sl: 65 },
+    eixo: x => [46 * Math.sin(x / 165), 46 / 165 * Math.cos(x / 165)],
+    cota(x, y) {
+      const [yc, d] = this.eixo(x), t = Math.abs(y - yc) / Math.hypot(1, d), g = 26 + 5 * Math.sin(x / 190 + 0.6);
+      const n = 16 + 26 * relevo(x / 150 + 21, y / 150 + 2);
+      return g + (n - g) * suave(9, 34, t);
+    },
+    acesso(x, y) { const [yc, d] = this.eixo(x); return Math.abs(y - yc) / Math.hypot(1, d) > 7 && inclinacao(this, x, y) < 0.6; }
+  },
+  lavoura: {
+    nome: 'Lavoura', L: 560, W: 420,
+    voo: { cam: 'm3e', H: 120, sf: 75, sl: 70 },
+    cota: (x, y) => 8 + 0.012 * x - 0.008 * y + 2.6 * relevo(x / 260 + 5, y / 260 + 5)
+  }
+};
+
+const inclinacao = (l, x, y) => Math.hypot(l.cota(x + 2, y) - l.cota(x - 2, y), l.cota(x, y + 2) - l.cota(x, y - 2)) / 4;
+
+// Posição e rumo no terreno a partir de (s, t): s ao longo da área, t para o lado
+function posicao(l, s, t) {
+  const x = s - l.L / 2;
+  if (!l.eixo) return [x, t, 1, 0];
+  const [y, d] = l.eixo(x), h = Math.hypot(1, d);
+  return [x - t * d / h, y + t / h, 1 / h, d / h];
+}
+
+// Plano de voo: faixas longitudinais, grade cruzada opcional e passagem oblíqua opcional
+function montarVoo(l, v) {
+  const c = CAMERAS[v.cam], foco = c.f / c.px, larg = v.H * c.w / foco, comp = v.H * c.h / foco;
+  const base = comp * (1 - v.sf / 100), faixa = larg * (1 - v.sl / 100), cams = [], rota = [];
+  const solo = l.base ?? (l.base = cotaBase(l));
+  const z = (x, y) => v.seguir ? [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]].reduce((a, p) => a + l.cota(x + p[0], y + p[1]), 0) / 5 + v.H : solo + v.H;
+  const foto = (s, t, sinal, cruz, tau, j) => {
+    const [x, y, hx, hy] = posicao(l, s, t), ax = (cruz ? -hy : hx) * sinal, ay = (cruz ? hx : hy) * sinal;
+    const cam = { x, y, z: z(x, y), ax, ay, tau, s, t, j };
+    cams.push(cam); rota.push(cam);
+  };
+  const linhas = (comprimento, largura, cruz) => {
+    const n = Math.max(2, Math.round((largura + 0.2 * larg) / faixa) + 1), m = Math.ceil(comprimento / base) + 3;
+    for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) {
+      const a = (i - (n - 1) / 2) * faixa, b = (i % 2 ? -1 : 1) * (j - (m - 1) / 2) * base, sinal = i % 2 ? -1 : 1;
+      cruz ? foto(l.L / 2 + a, b, sinal, true, 0, j) : foto(l.L / 2 + b, a, sinal, false, 0, j);
+    }
+  };
+  linhas(l.L, l.W, false);
+  if (v.cruzada) linhas(l.W, l.L, true);
+  if (v.obliqua) for (const sinal of [1, -1]) {
+    const m = Math.ceil(l.L / (2 * base)) + 1;
+    for (let j = 0; j < m; j++) foto(l.L / 2 + sinal * ((j - (m - 1) / 2) * 2 * base - 0.45 * v.H), sinal * -0.12 * l.W, sinal, false, Math.PI / 6, j);
+  }
+  return { cams, rota, foco, larg, comp, base, faixa, solo };
+}
+
+function cotaBase(l) {
+  let m = 0, n = 0, max = -1e9;
+  for (let i = 0; i <= 20; i++) for (let j = 0; j <= 14; j++) {
+    const [x, y] = posicao(l, i / 20 * l.L, (j / 14 - 0.5) * l.W), z = l.cota(x, y);
+    m += z; n++; max = Math.max(max, z);
+  }
+  return max - m / n > 18 ? max - 8 : m / n;
+}
+
+// Projeta (x,y,z) na foto e devolve [x', y', Zc, ângulos] ou null se estiver fora do quadro
+function projetar(c, k, foco, x, y, z) {
+  const dx = x - k.x, dy = y - k.y, dz = z - k.z, st = Math.sin(k.tau), ct = Math.cos(k.tau);
+  const Zc = st * (dx * k.ax + dy * k.ay) - ct * dz;
+  if (Zc < 2) return null;
+  const px = (dx * k.ay - dy * k.ax) / Zc, py = (-ct * (dx * k.ax + dy * k.ay) - st * dz) / Zc;
+  return Math.abs(px) * foco > c.w * 0.49 || Math.abs(py) * foco > c.h * 0.49 ? null : [px, py, Zc];
+}
+
+// Amostra o relevo numa grade regular para consultas rápidas
+function rasterizar(l, folga) {
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let i = 0; i <= 30; i++) for (const t of [-0.5, 0.5]) { const [x, y] = posicao(l, i / 30 * l.L, t * l.W); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  x0 -= folga; y0 -= folga;
+  const p = Math.max(2, Math.sqrt((x1 + folga - x0) * (y1 + folga - y0) / 60000)), nx = Math.ceil((x1 + folga - x0) / p) + 1, ny = Math.ceil((y1 + folga - y0) / p) + 1, z = new Float32Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) z[j * nx + i] = l.cota(x0 + i * p, y0 + j * p);
+  return (x, y) => {
+    const a = Math.min(nx - 1.001, Math.max(0, (x - x0) / p)), b = Math.min(ny - 1.001, Math.max(0, (y - y0) / p)), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * nx + i;
+    return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + nx] * (1 - u) + z[k + nx + 1] * u) * v;
+  };
+}
+
+// Verifica se o relevo não esconde o ponto da câmera
+function visada(solo, k, x, y, z) {
+  for (let i = 1; i < 12; i++) {
+    const q = (i / 12) ** 1.5 * 0.7;
+    if (solo(x + (k.x - x) * q, y + (k.y - y) * q) > z + (k.z - z) * q + 0.5) return false;
+  }
+  return true;
+}
+
+// Derivadas da colinearidade para um ponto: B (2x3) no ponto, A (2x6) na foto, G (2x6) na câmera
+function derivadas(k, p, foco, rc, H, B, A, G) {
+  const [x, y, Z] = p, st = Math.sin(k.tau), ct = Math.cos(k.tau), e = foco / Z, h = foco / H;
+  const r = [k.ay, -k.ax, 0], q = [-ct * k.ax, -ct * k.ay, -st], v = [st * k.ax, st * k.ay, -ct];
+  for (let i = 0; i < 3; i++) { B[i] = e * (r[i] - x * v[i]); B[3 + i] = e * (q[i] - y * v[i]); A[i] = -B[i]; A[6 + i] = -B[3 + i]; }
+  A[3] = -h * x * y; A[9] = -h * (1 + y * y); A[4] = h * (1 + x * x); A[10] = h * x * y; A[5] = -h * y; A[11] = h * x;
+  const u = x / rc, w = y / rc, q2 = u * u + w * w;
+  G[0] = u; G[1] = 1; G[2] = 0; G[3] = u * q2; G[4] = u * q2 * q2; G[5] = u * q2 * q2 * q2;
+  G[6] = w; G[7] = 0; G[8] = 1; G[9] = w * q2; G[10] = w * q2 * q2; G[11] = w * q2 * q2 * q2;
+}
+
+// Inversa de matriz 3x3 simétrica guardada como [xx, xy, xz, yy, yz, zz]
+function inv3(a) {
+  const c0 = a[3] * a[5] - a[4] * a[4], c1 = a[2] * a[4] - a[1] * a[5], c2 = a[1] * a[4] - a[2] * a[3], d = 1 / (a[0] * c0 + a[1] * c1 + a[2] * c2);
+  return [c0 * d, c1 * d, c2 * d, (a[0] * a[5] - a[2] * a[2]) * d, (a[1] * a[2] - a[0] * a[4]) * d, (a[0] * a[3] - a[1] * a[1]) * d];
+}
+
+// Ajustamento por feixes: covariância da deformação do bloco nos nós de saída, sem alvos
+function calcular(l, v, op = {}) {
+  const M = { ...MODELO, ...op.modelo }, c = CAMERAS[v.cam], voo = op.voo || montarVoo(l, v), { foco } = voo, H = v.H;
+  const rala = op.rala || Math.max(1, Math.round(voo.cams.length / M.maxFotos + 0.2)); // acima de maxFotos, cada foto calculada representa `rala` fotos
+  const cams = voo.cams.filter(k => k.j % rala === (rala > 1 ? 1 : 0)).sort((a, b) => a.s - b.s || a.t - b.t), N = cams.length, n = 6 * N + NG, g0 = 6 * N;
+  const rc = Math.hypot(c.w, c.h) / 2 / foco, ds = voo.comp / 5.5, dt = voo.larg / 6.5, g = v.rtk ? M.rtk : M.livre;
+  const ver = (l.relevoForte ?? (l.relevoForte = declividadeMax(l) > 0.45)) && rasterizar(l, voo.larg / 2);
+
+  const observar = (x, y, z) => {
+    const o = [];
+    for (let i = 0; i < N; i++) { const p = projetar(c, cams[i], foco, x, y, z); if (p && (!ver || visada(ver, cams[i], x, y, z))) o.push(i, p); }
+    return o;
+  };
+
+  // Malha de pontos de ligação, com folga em volta da área
+  const nos = [], ni = Math.ceil((l.L + voo.comp) / ds), nj = Math.ceil((l.W + voo.larg) / dt);
+  for (let i = 0; i <= ni; i++) for (let j = 0; j <= nj; j++) {
+    const [x, y] = posicao(l, (i / ni) * (l.L + voo.comp) - voo.comp / 2, (j / nj - 0.5) * (l.W + voo.larg)), z = l.cota(x, y), o = observar(x, y, z);
+    if (o.length >= 4) nos.push({ x, y, z, o });
+  }
+  const area = ((l.L + voo.comp) / ni) * ((l.W + voo.larg) / nj);
+  if (op.eco) op.eco({ cams, nos, area, foco, rc, H, g, M, c });
+
+  // Envelope da matriz normal reduzida
+  const prim = new Int32Array(N).fill(1e9);
+  for (let i = 0; i < N; i++) prim[i] = i;
+  for (const q of nos) for (let a = 0; a < q.o.length; a += 2) if (q.o[0] < prim[q.o[a]]) prim[q.o[a]] = q.o[0];
+  const ini = new Int32Array(n), pos = new Int32Array(n + 1);
+  let tam = 0;
+  for (let r = 0; r < n; r++) { ini[r] = r < g0 ? 6 * prim[(r / 6) | 0] : 0; pos[r] = tam - ini[r]; tam += r - ini[r] + 1; }
+  const S = new Float64Array(tam), B = new Float64Array(6), A = new Float64Array(12), G = new Float64Array(12);
+
+  for (const q of nos) {
+    const m = q.o.length / 2, E = new Float64Array((6 * m + 6) * 3), V = [1e-6, 0, 0, 1e-6, 0, 1e-6], eg = 18 * m;
+    for (let a = 0; a < m; a++) {
+      const i = q.o[2 * a], p = q.o[2 * a + 1], w = rala * M.nImg * foco * foco * area / (p[2] * p[2] * c.w * c.h);
+      derivadas(cams[i], p, foco, rc, H, B, A, G);
+      V[0] += w * (B[0] * B[0] + B[3] * B[3]); V[1] += w * (B[0] * B[1] + B[3] * B[4]); V[2] += w * (B[0] * B[2] + B[3] * B[5]);
+      V[3] += w * (B[1] * B[1] + B[4] * B[4]); V[4] += w * (B[1] * B[2] + B[4] * B[5]); V[5] += w * (B[2] * B[2] + B[5] * B[5]);
+      for (let r = 0; r < 6; r++) {
+        const l0 = pos[6 * i + r] + 6 * i, a0 = w * A[r], a1 = w * A[6 + r], g1 = w * G[r], g2 = w * G[6 + r];
+        for (let s = 0; s <= r; s++) { S[l0 + s] += a0 * A[s] + a1 * A[6 + s]; S[pos[g0 + r] + g0 + s] += g1 * G[s] + g2 * G[6 + s]; }
+        for (let s = 0; s < 6; s++) S[pos[g0 + r] + 6 * i + s] += g1 * A[s] + g2 * A[6 + s];
+        for (let s = 0; s < 3; s++) { E[18 * a + 3 * r + s] = a0 * B[s] + a1 * B[3 + s]; E[eg + 3 * r + s] += g1 * B[s] + g2 * B[3 + s]; }
+      }
+    }
+    const Q = inv3(V), T = new Float64Array(E.length);
+    for (let r = 0; r < E.length; r += 3) {
+      T[r] = E[r] * Q[0] + E[r + 1] * Q[1] + E[r + 2] * Q[2]; T[r + 1] = E[r] * Q[1] + E[r + 1] * Q[3] + E[r + 2] * Q[4]; T[r + 2] = E[r] * Q[2] + E[r + 1] * Q[4] + E[r + 2] * Q[5];
+    }
+    for (let a = 0; a <= m; a++) for (let r = 0; r < 6; r++) {
+      const R = (a < m ? 6 * q.o[2 * a] : g0) + r, e = 18 * a + 3 * r, t0 = T[e], t1 = T[e + 1], t2 = T[e + 2];
+      for (let b = 0; b <= a; b++) {
+        const C = pos[R] + (b < m ? 6 * q.o[2 * b] : g0), f = 18 * b, fim = b === a ? r : 5;
+        for (let s = 0; s <= fim; s++) S[C + s] -= t0 * E[f + 3 * s] + t1 * E[f + 3 * s + 1] + t2 * E[f + 3 * s + 2];
+      }
+    }
+  }
+
+  // Injunções: GNSS do drone com viés comum, calibração inicial da câmera e atitude livre
+  const add = (r, s, w) => { S[pos[r] + s] += w; }, we = [g.eh, g.eh, g.ev], wb = [g.bh, g.bh, g.bv];
+  for (let i = 0; i < N; i++) for (let a = 0; a < 3; a++) {
+    const w = rala / we[a] ** 2;
+    add(6 * i + a, 6 * i + a, w); add(g0 + 6 + a, 6 * i + a, w); add(g0 + 6 + a, g0 + 6 + a, w); add(6 * i + 3 + a, 6 * i + 3 + a, 1 / (0.2 * H) ** 2);
+  }
+  for (let a = 0; a < 3; a++) add(g0 + 6 + a, g0 + 6 + a, 1 / wb[a] ** 2);
+  [M.fRel * foco * rc, M.pp, M.pp, M.dist, M.dist, M.dist].forEach((s, a) => add(g0 + a, g0 + a, 1 / (s * s)));
+
+  // Cholesky no envelope
+  for (let r = 0; r < n; r++) {
+    const pr = pos[r], ir = ini[r];
+    for (let s = ir; s < r; s++) {
+      const ps = pos[s], k0 = ini[s] > ir ? ini[s] : ir;
+      let x = S[pr + s];
+      for (let k = k0, a = pr + k0, b = ps + k0; k < s; k++, a++, b++) x -= S[a] * S[b];
+      S[pr + s] = x / S[ps + s];
+    }
+    let d = S[pr + r];
+    for (let a = pr + ir; a < pr + r; a++) d -= S[a] * S[a];
+    S[pr + r] = Math.sqrt(d);
+  }
+
+  // Nós de saída: malha regular em (s, t)
+  const alvoNos = op.nos || 170, passo = Math.sqrt(l.L * l.W / alvoNos), nu = Math.max(4, Math.round(l.L / passo) + 1), nv = Math.max(4, Math.round(l.W / passo) + 1), K = nu * nv;
+  const Y = new Float64Array(3 * K * n), com = new Int32Array(K), vi = new Float64Array(6 * K), fotos = new Uint16Array(K), pts = new Float32Array(3 * K), gsd = new Float32Array(K);
+  for (let k = 0; k < K; k++) {
+    const [x, y] = posicao(l, (k % nu) / (nu - 1) * l.L, (((k / nu) | 0) / (nv - 1) - 0.5) * l.W), z = l.cota(x, y), o = observar(x, y, z), m = o.length / 2;
+    pts.set([x, y, z], 3 * k); fotos[k] = m; com[k] = n;
+    if (m < 2) { vi.set([1e4, 0, 0, 1e4, 0, 1e4], 6 * k); continue; }
+    const V = [0, 0, 0, 0, 0, 0], y0 = 3 * k * n, y1 = y0 + n, y2 = y1 + n;
+    for (let a = 0; a < m; a++) {
+      const i = o[2 * a]; derivadas(cams[i], o[2 * a + 1], foco, rc, H, B, A, G); gsd[k] += o[2 * a + 1][2] / foco / m;
+      V[0] += B[0] * B[0] + B[3] * B[3]; V[1] += B[0] * B[1] + B[3] * B[4]; V[2] += B[0] * B[2] + B[3] * B[5]; V[3] += B[1] * B[1] + B[4] * B[4]; V[4] += B[1] * B[2] + B[4] * B[5]; V[5] += B[2] * B[2] + B[5] * B[5];
+      for (let r = 0; r < 6; r++) for (let s = 0; s < 3; s++) { Y[y0 + s * n + 6 * i + r] = A[r] * B[s] + A[6 + r] * B[3 + s]; Y[y0 + s * n + g0 + r] += G[r] * B[s] + G[6 + r] * B[3 + s]; }
+    }
+    const Q = inv3(V), r0 = com[k] = 6 * o[0]; vi.set(Q.map(x => x / rala), 6 * k); fotos[k] = m * rala;
+    for (let r = r0; r < n; r++) {
+      let e0 = Y[y0 + r], e1 = Y[y1 + r], e2 = Y[y2 + r], a = e0 * Q[0] + e1 * Q[1] + e2 * Q[2], b = e0 * Q[1] + e1 * Q[3] + e2 * Q[4], d = e0 * Q[2] + e1 * Q[4] + e2 * Q[5];
+      const pr = pos[r];
+      for (let j = ini[r] > r0 ? ini[r] : r0; j < r; j++) { const L = S[pr + j]; a -= L * Y[y0 + j]; b -= L * Y[y1 + j]; d -= L * Y[y2 + j]; }
+      const q = 1 / S[pr + r]; Y[y0 + r] = a * q; Y[y1 + r] = b * q; Y[y2 + r] = d * q;
+    }
+  }
+
+  const D = new Float64Array(9 * K * K);
+  for (let a = 0; a < 3 * K; a++) for (let b = 0; b <= a; b++) {
+    let x = 0; const ca = a * n, cb = b * n;
+    for (let r = Math.max(com[(a / 3) | 0], com[(b / 3) | 0]); r < n; r++) x += Y[ca + r] * Y[cb + r];
+    D[a * 3 * K + b] = D[b * 3 * K + a] = x;
+  }
+
+  // Quatro realizações sorteadas da deformação, usadas na animação
+  const rnd = sorteio(7), am = new Float64Array(12 * K);
+  for (let q = 0; q < 4; q++) {
+    const zs = Float64Array.from({ length: n }, rnd);
+    for (let a = 0; a < 3 * K; a++) { let x = 0; for (let r = com[(a / 3) | 0]; r < n; r++) x += Y[a * n + r] * zs[r]; am[q * 3 * K + a] = x; }
+  }
+
+  // Ruído próprio de cada ponto do modelo, somado à deformação
+  const pr = new Float64Array(3 * K);
+  for (let k = 0; k < K; k++) { const e = M.sSup ** 2 * Math.max(1, fotos[k] / M.raios); pr.set([vi[6 * k] * e, vi[6 * k + 3] * e, vi[6 * k + 5] * e], 3 * k); }
+  const livre = new Uint8Array(K), vale = new Uint8Array(K);
+  for (let k = 0; k < K; k++) {
+    const x = pts[3 * k], y = pts[3 * k + 1];
+    vale[k] = fotos[k] >= 2 && (!l.dentro || l.dentro(x, y)) ? 1 : 0;
+    livre[k] = vale[k] && fotos[k] >= 3 && (!l.acesso || l.acesso(x, y)) ? 1 : 0;
+  }
+  return { K, nu, nv, D, vi, pr, am, fotos, pts, gsd, livre, vale, N: voo.cams.length, rala, M: { sMarca: M.sMarca, gnssH: M.gnssH, gnssV: M.gnssV } };
+}
+
+function declividadeMax(l) {
+  let m = 0;
+  for (let i = 0; i <= 40; i++) for (let j = 0; j <= 30; j++) { const [x, y] = posicao(l, i / 40 * l.L, (j / 30 - 0.5) * l.W); m = Math.max(m, inclinacao(l, x, y)); }
+  return m;
+}
+
+// Gerador normal com semente fixa
+function sorteio(s) {
+  const u = () => { s = (s + 0x6D2B79F5) | 0; let t = Math.imul(s ^ (s >>> 15), 1 | s); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  return () => Math.sqrt(-2 * Math.log(u() + 1e-12)) * Math.cos(2 * Math.PI * u());
+}
+
+// Pesos bilineares do alvo em (a, b), em unidades de nó
+function pesos(R, a, b) {
+  const i = Math.min(R.nu - 2, Math.max(0, Math.floor(a))), j = Math.min(R.nv - 2, Math.max(0, Math.floor(b))), u = a - i, v = b - j, k = j * R.nu + i;
+  return [[k, (1 - u) * (1 - v)], [k + 1, u * (1 - v)], [k + R.nu, (1 - u) * v], [k + R.nu + 1, u * v]];
+}
+
+// Covariância da medida de um alvo: marcação nas fotos + GNSS
+function ruidoAlvo(R, w) {
+  const q = [0, 0, 0, 0, 0, 0], s = R.M.sMarca ** 2;
+  for (const [k, p] of w) for (let i = 0; i < 6; i++) q[i] += p * R.vi[6 * k + i] * s;
+  q[0] += R.M.gnssH ** 2; q[3] += R.M.gnssH ** 2; q[5] += R.M.gnssV ** 2;
+  return q;
+}
+
+// Condiciona a deformação aos alvos: variâncias finais e realizações da animação
+function condicionar(R, alvos, semAnim) {
+  const n = 3 * R.K, m = 3 * alvos.length, V = new Float64Array(n), W = new Float64Array(n * m), C = new Float64Array(m * m);
+  const ws = alvos.map(p => pesos(R, p.a, p.b)), qs = ws.map(w => ruidoAlvo(R, w));
+  ws.forEach((w, j) => { for (let e = 0; e < 3; e++) for (const [k, p] of w) { const c = (3 * k + e) * n, d = 3 * j + e; for (let i = 0; i < n; i++) W[i * m + d] += p * R.D[c + i]; } });
+  ws.forEach((w, j) => {
+    for (let e = 0; e < 3; e++) for (const [k, p] of w) for (let c = 0; c < m; c++) C[(3 * j + e) * m + c] += p * W[(3 * k + e) * m + c];
+    const q = qs[j], o = 3 * j * m + 3 * j;
+    C[o] += q[0]; C[o + m] += q[1]; C[o + 2 * m] += q[2]; C[o + m + 1] += q[3]; C[o + 2 * m + 1] += q[4]; C[o + 2 * m + 2] += q[5];
+  });
+  for (let r = 0; r < m; r++) for (let c = 0; c <= r; c++) { let x = C[r * m + c]; for (let k = 0; k < c; k++) x -= C[r * m + k] * C[c * m + k]; C[r * m + c] = r === c ? Math.sqrt(x) : x / C[c * m + c]; }
+  for (let i = 0; i < n; i++) {
+    let v = R.D[i * n + i];
+    for (let c = 0; c < m; c++) { let x = W[i * m + c]; for (let k = 0; k < c; k++) x -= C[c * m + k] * W[i * m + k]; W[i * m + c] = x /= C[c * m + c]; v -= x * x; }
+    V[i] = Math.max(v, 0) + R.pr[i];
+  }
+  if (semAnim) return { V, W };
+  const am = new Float32Array(4 * R.K);
+  for (let q = 0; q < 4; q++) {
+    const y = new Float64Array(m), rnd = sorteio(91 + q);
+    ws.forEach((w, j) => { for (let c = 0; c < 3; c++) { let x = Math.sqrt(qs[j][[0, 3, 5][c]]) * rnd(); for (const [k, p] of w) x += p * R.am[q * n + 3 * k + c]; y[3 * j + c] = x; } });
+    for (let c = 0; c < m; c++) { let x = y[c]; for (let k = 0; k < c; k++) x -= C[c * m + k] * y[k]; y[c] = x / C[c * m + c]; }
+    for (let k = 0; k < R.K; k++) { const i = 3 * k + 2; let x = R.am[q * n + i]; for (let c = 0; c < m; c++) x -= W[i * m + c] * y[c]; am[4 * k + q] = x; }
+  }
+  return { V, W, am };
+}
+
+// Resumo do erro: pior ponto, média quadrática e fração da área dentro da tolerância
+function resumir(R, V, tol) {
+  let pz = 0, ph = 0, onde = 0, sz = 0, sh = 0, ok = 0, n = 0, tot = 0;
+  for (let k = 0; k < R.K; k++) {
+    if (!R.vale[k]) { if (R.fotos[k] < 2) tot++; continue; }
+    const z = V[3 * k + 2], h = V[3 * k] + V[3 * k + 1]; n++; tot++;
+    if (z > pz) { pz = z; onde = k; } if (h > ph) ph = h; sz += z; sh += h; if (z <= tol * tol) ok++;
+  }
+  return { pior: Math.sqrt(pz), onde, piorH: Math.sqrt(ph), rmsZ: Math.sqrt(sz / n), rmsH: Math.sqrt(sh / n), firme: ok / tot, buraco: 1 - n / tot };
+}
+
+// Covariâncias que faltam explicar depois dos alvos atuais: linhas de z e blocos 3x3
+function residuo(R, W, m) {
+  const K = R.K, n = 3 * K, Z = new Float64Array(K * n), Dg = new Float64Array(6 * K), par = [0, 0, 0, 1, 0, 2, 1, 1, 1, 2, 2, 2];
+  for (let k = 0; k < K; k++) {
+    const w = (3 * k + 2) * m, d = (3 * k + 2) * n;
+    for (let i = 0; i < n; i++) { let x = R.D[d + i]; for (let c = 0, j = i * m; c < m; c++, j++) x -= W[w + c] * W[j]; Z[k * n + i] = x; }
+    for (let q = 0; q < 6; q++) { const e = 3 * k + par[2 * q], f = 3 * k + par[2 * q + 1]; let x = R.D[e * n + f]; for (let c = 0; c < m; c++) x -= W[e * m + c] * W[f * m + c]; Dg[6 * k + q] = x; }
+  }
+  return { Z, Dg };
+}
+
+// Melhor nó para o próximo alvo: o que mais derruba os piores erros (norma alta aproxima o máximo)
+function escolher(R, { Z, Dg }, fora) {
+  const K = R.K, n = 3 * K; let bk = -1, bv = Infinity;
+  for (let c = 0; c < K; c++) {
+    if (!R.livre[c] || fora.includes(c)) continue;
+    const Q = inv3((R.r3[c] ||= ruidoAlvo(R, [[c, 1]])).map((x, q) => x + Dg[6 * c + q])); let s = 0;
+    for (let k = 0; k < K && s < bv; k++) {
+      if (!R.vale[k]) continue;
+      const o = k * n + 3 * c, x = Z[o], y = Z[o + 1], z = Z[o + 2];
+      s += ((Z[k * n + 3 * k + 2] + R.pr[3 * k + 2] - (x * (Q[0] * x + 2 * (Q[1] * y + Q[2] * z)) + y * (Q[3] * y + 2 * Q[4] * z) + Q[5] * z * z)) * 1e3) ** 6;
+    }
+    if (s < bv) { bv = s; bk = c; }
+  }
+  return [bk, bv];
+}
+
+const noAlvo = (R, k) => ({ a: k % R.nu, b: (k / R.nu) | 0 });
+
+// Onde cravar mais um alvo, dado o arranjo atual
+function sugerir(R, alvos) {
+  R.r3 ||= [];
+  const [k] = escolher(R, residuo(R, condicionar(R, alvos, true).W, 3 * alvos.length), []);
+  return k < 0 ? null : noAlvo(R, k);
+}
+
+// Efeito de perder um alvo e menor erro grosseiro de altura que os outros denunciam (Baarda: 0,1% e 80%)
+function semUm(R, alvos, i) {
+  const o = alvos.filter((_, j) => j !== i), m = 3 * o.length, { V, W } = condicionar(R, o, true), w = pesos(R, alvos[i].a, alvos[i].b), n = 3 * R.K;
+  let v = ruidoAlvo(R, w)[5], fotos = 0;
+  for (const [k, p] of w) { fotos += p * R.fotos[k]; for (const [q, s] of w) { let x = R.D[(3 * k + 2) * n + 3 * q + 2]; for (let c = 0; c < m; c++) x -= W[(3 * k + 2) * m + c] * W[(3 * q + 2) * m + c]; v += p * s * x; } }
+  return { pior: resumir(R, V, 1).pior, mdb: 4.13 * Math.sqrt(v), fotos: Math.round(fotos) };
+}
+
+// Troca um alvo por vez até parar de ganhar
+function trocar(R, sel, atual = Infinity) {
+  const usar = l => residuo(R, condicionar(R, l.map(k => noAlvo(R, k)), true).W, 3 * l.length);
+  for (let volta = 0; volta < 4; volta++) {
+    let mudou = false;
+    for (let i = 0; i < sel.length; i++) {
+      const [velho] = sel.splice(i, 1), [novo, v] = escolher(R, usar(sel), sel), troca = v < atual * 0.9999;
+      sel.splice(i, 0, troca ? novo : velho);
+      if (troca) { atual = v; mudou = true; }
+    }
+    if (!mudou) break;
+  }
+  return { sel, v: atual };
+}
+
+// Melhores posições para 1..max alvos: acrescenta o melhor, refina por trocas e tenta outras partidas nos arranjos pequenos
+function* otimizar(R, max) {
+  R.r3 ||= [];
+  const pior = l => resumir(R, condicionar(R, l.map(k => noAlvo(R, k)), true).V, 1).pior, livres = [], u = sorteio(23); for (let k = 0; k < R.K; k++) if (R.livre[k]) livres.push(k);
+  let sel = [];
+  for (let q = 1; q <= max; q++) {
+    const [k, v] = escolher(R, residuo(R, condicionar(R, sel.map(k => noAlvo(R, k)), true).W, 3 * sel.length), sel);
+    if (k < 0) return;
+    let m = q > 1 ? trocar(R, [...sel, k], v).sel : [k], p = pior(m);
+    for (let t = 0; t < 4 && q > 2 && q < 7 && livres.length > 2 * q; t++) {
+      const s = new Set(); while (s.size < q) s.add(livres[Math.floor(Math.abs(u()) * 7919) % livres.length]);
+      const r = trocar(R, [...s]).sel, e = pior(r); if (e < p) { m = r; p = e; }
+    }
+    sel = m; yield sel.map(k => noAlvo(R, k));
+  }
+}
+
+// Soma de potências do erro em z, que aproxima o pior ponto; com candidatos, testa cada nó livre como alvo extra
+function nota(R, l, candidatos) {
+  R.r3 ||= [];
+  const K = R.K, n = 3 * K, { V, W } = condicionar(R, l.map(k => noAlvo(R, k)), true);
+  if (!candidatos) { let s = 0; for (let k = 0; k < K; k++) if (R.vale[k]) s += (V[3 * k + 2] * 1e3) ** 6; return s; }
+  const { Z, Dg } = residuo(R, W, 3 * l.length), c = new Float64Array(K).fill(Infinity);
+  for (let a = 0; a < K; a++) {
+    if (!R.livre[a] || l.includes(a)) continue;
+    const Q = inv3((R.r3[a] ||= ruidoAlvo(R, [[a, 1]])).map((x, q) => x + Dg[6 * a + q])); let s = 0;
+    for (let k = 0; k < K; k++) if (R.vale[k]) { const o = k * n + 3 * a, x = Z[o], y = Z[o + 1], z = Z[o + 2]; s += ((Z[k * n + 3 * k + 2] + R.pr[3 * k + 2] - (x * (Q[0] * x + 2 * (Q[1] * y + Q[2] * z)) + y * (Q[3] * y + 2 * Q[4] * z) + Q[5] * z * z)) * 1e3) ** 6; }
+    c[a] = s;
+  }
+  return c;
+}
+
+const semCada = (l, i) => l.filter((_, j) => j !== i);
+const perda = (R, l) => Math.max(...l.map((_, i) => semUm(R, l, i).pior));
+
+// Troca um alvo por vez para reduzir o pior caso quando qualquer um deles se perde
+function firmar(R, ini) {
+  const sel = ini.slice(); let J = Math.max(...sel.map((_, i) => nota(R, semCada(sel, i))));
+  for (let volta = 0; volta < 3; volta++) {
+    let mudou = false;
+    for (let i = 0; i < sel.length; i++) {
+      const B = semCada(sel, i), b0 = nota(R, B); if (b0 >= J) continue;
+      const pior = new Float64Array(R.K).fill(b0);
+      B.forEach((_, j) => nota(R, semCada(B, j), true).forEach((c, k) => { if (c > pior[k]) pior[k] = c; }));
+      let bk = -1, bv = J * 0.9999; for (let k = 0; k < R.K; k++) if (R.livre[k] && !B.includes(k) && pior[k] < bv) { bv = pior[k]; bk = k; }
+      if (bk >= 0) { sel[i] = bk; J = bv; mudou = true; }
+    }
+    if (!mudou) break;
+  }
+  return { sel, J };
+}
+
+// Menor número de alvos que cumpre a tolerância mesmo perdendo um; bases = melhores arranjos já conhecidos
+function* comFolga(R, tol, bases) {
+  let antes = null;
+  for (const b of bases) {
+    let r = firmar(R, b);
+    if (antes) { const c = nota(R, antes, true); let k = 0; c.forEach((x, i) => { if (x < c[k]) k = i; }); const q = firmar(R, [...antes, k]); if (q.J < r.J) r = q; }
+    antes = r.sel; const l = r.sel.map(k => noAlvo(R, k)), p = perda(R, l);
+    yield { l, p, ok: p <= tol };
+    if (p <= tol) return;
+  }
+}
+
+// PEC-PCD: melhor classe para cada equidistância (altimetria) e escala (planimetria)
+const PEC = { alt: [['A', .27, .17], ['B', .5, .33], ['C', .6, .4], ['D', .75, .5]], plan: [['A', .28, .17], ['B', .5, .3], ['C', .8, .5], ['D', 1, .6]] };
+function classificar(R, V, res) {
+  const erf = x => { const t = 1 / (1 + 0.3275911 * x); return 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); };
+  const q90 = p => { let a = 0, b = 60; for (let i = 0; i < 44; i++) { const q = (a + b) / 2; let s = 0, n = 0; for (let k = 0; k < R.K; k++) if (R.vale[k]) { s += p(q, k); n++; } s / n < 0.9 ? a = q : b = q; } return b; };
+  const qz = q90((q, k) => erf(q / Math.sqrt(2 * V[3 * k + 2]))), qh = q90((q, k) => 1 - Math.exp(-q * q / (V[3 * k] + V[3 * k + 1])));
+  const classe = (tab, q, rms, u) => (tab.find(([, pec, ep]) => q <= pec * u && rms <= ep * u) || ['–'])[0];
+  return { qz, qh, alt: e => classe(PEC.alt, qz, res.rmsZ, e), plan: d => classe(PEC.plan, qh, res.rmsH, d / 1000) };
+}
+
+// Lê "ponto; E; N; cota" em vários formatos e devolve [E, N, Z]
+function lerPontos(texto) {
+  const pts = []; let geo = 0, troca = 0;
+  for (const linha of texto.split(/\r?\n/)) {
+    let c = /[;\t]/.test(linha) ? linha.split(/[;\t]/) : linha.trim().split(/\s+/).length >= 3 ? linha.trim().split(/\s+/) : linha.split(',');
+    let v = c.map(x => x.trim().replace(/^"|"$/g, '')).map(x => /,\d+$/.test(x) ? x.replace(/\./g, '').replace(',', '.') : x.replace(/,$/, '')).filter(x => /^[-+]?\d*\.?\d+(e[-+]?\d+)?$/i.test(x)).map(Number);
+    if (v.length >= 4 && Number.isInteger(v[0]) && Math.abs(v[0]) < 1e5) v = v.slice(1);
+    if (v.length < 3) continue;
+    let [a, b, z] = v;
+    if (Math.abs(a) > 1e6 && Math.abs(b) < 1e6) { [a, b] = [b, a]; troca++; }
+    if (Math.abs(a) <= 90 && Math.abs(b) <= 180 && !Number.isInteger(a) && !Number.isInteger(b)) geo++;
+    pts.push([a, b, z]);
+  }
+  return { pts, geo: pts.length > 0 && geo === pts.length, troca };
+}
+
+// Monta um terreno a partir de pontos: retângulo de menor área em volta do casco e superfície por distância inversa
+function terrenoDePontos(texto) {
+  const { pts: P, geo } = lerPontos(texto);
+  if (P.length < 4) throw Error('Preciso de pelo menos 4 pontos com E, N e cota.');
+  const O = P.reduce((s, p) => [s[0] + p[0] / P.length, s[1] + p[1] / P.length], [0, 0]);
+  let kx = 1, ky = 1;
+  if (geo) { const f = O[0] * Math.PI / 180, e2 = 0.00669438002, w = 1 - e2 * Math.sin(f) ** 2, r = Math.PI / 180 * 6378137; ky = r * (1 - e2) / w ** 1.5; kx = r * Math.cos(f) / Math.sqrt(w); }
+  const Q = P.map(([a, b, z]) => geo ? [(b - O[1]) * kx, (a - O[0]) * ky, z] : [a - O[0], b - O[1], z]);
+  const ord = Q.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), gira = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const meio = l => { const h = []; for (const p of l) { while (h.length > 1 && gira(h[h.length - 2], h[h.length - 1], p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  const casco = [...meio(ord), ...meio(ord.slice().reverse())];
+  let m = null;
+  casco.forEach((p, i) => {
+    const q = casco[(i + 1) % casco.length], d = Math.hypot(q[0] - p[0], q[1] - p[1]), c = (q[0] - p[0]) / d, s = (q[1] - p[1]) / d;
+    const u = casco.map(k => k[0] * c + k[1] * s), v = casco.map(k => k[1] * c - k[0] * s), u0 = Math.min(...u), u1 = Math.max(...u), v0 = Math.min(...v), v1 = Math.max(...v), A = (u1 - u0) * (v1 - v0);
+    if (!m || A < m.A) m = { A, c, s, u0, u1, v0, v1 };
+  });
+  if (!m || !(m.A > 0)) throw Error('Os pontos estão alinhados; preciso de uma área.');
+  if (m.v1 - m.v0 > m.u1 - m.u0) m = { ...m, c: -m.s, s: m.c, u0: m.v0, u1: m.v1, v0: -m.u1, v1: -m.u0 };
+  if (m.c < 0) m = { ...m, c: -m.c, s: -m.s, u0: -m.u1, u1: -m.u0, v0: -m.v1, v1: -m.v0 };
+  const L = m.u1 - m.u0, W = m.v1 - m.v0, cu = (m.u0 + m.u1) / 2, cv = (m.v0 + m.v1) / 2;
+  if (W < 25 || L > 3000) throw Error(`A área tem ${Math.round(L)} × ${Math.round(W)} m; o simulador aceita de 25 m até 3 km de lado.`);
+  const loc = Q.map(([x, y, z]) => [x * m.c + y * m.s - cu, y * m.c - x * m.s - cv, z]), poli = casco.map(([x, y]) => [x * m.c + y * m.s - cu, y * m.c - x * m.s - cv]);
+  const passo = Math.sqrt(L * W / 6000), nx = Math.ceil(L / passo) + 1, ny = Math.ceil(W / passo) + 1, z = new Array(nx * ny), cel = Math.max(passo, Math.sqrt(L * W / P.length) * 1.5), cx = Math.ceil(L / cel) + 1, cy = Math.ceil(W / cel) + 1, bal = Array.from({ length: cx * cy }, () => []);
+  const ix = x => Math.min(cx - 1, Math.max(0, Math.floor((x + L / 2) / cel))), iy = y => Math.min(cy - 1, Math.max(0, Math.floor((y + W / 2) / cel)));
+  for (const p of loc) bal[iy(p[1]) * cx + ix(p[0])].push(p);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+    const x = (i / (nx - 1) - 0.5) * L, y = (j / (ny - 1) - 0.5) * W, a = ix(x), b = iy(y); let viz = [];
+    for (let r = 1; viz.length < 8 && r < Math.max(cx, cy) + 1; r++) { viz = []; for (let v = Math.max(0, b - r); v <= Math.min(cy - 1, b + r); v++) for (let u = Math.max(0, a - r); u <= Math.min(cx - 1, a + r); u++) viz.push(...bal[v * cx + u]); }
+    viz = viz.map(p => [(p[0] - x) ** 2 + (p[1] - y) ** 2, p[2]]).sort((p, q) => p[0] - q[0]).slice(0, 8);
+    let s = 0, w = 0; for (const [d, h] of viz) { const k = 1 / (d + 0.01); s += k * h; w += k; }
+    z[j * nx + i] = Math.round(s / w * 1000) / 1000;
+  }
+  return { L, W, nx, ny, z, poli, c: m.c, s: m.s, cu, cv, O, geo, kx, ky, n: P.length };
+}
+
+// Terreno pronto para o cálculo, a partir do nome de um exemplo ou dos dados importados
+function abrirLocal(d) {
+  if (typeof d === 'string') return LOCAIS[d];
+  const { L, W, nx, ny, z, poli } = d;
+  return {
+    nome: 'Meu terreno', L, W, meu: d,
+    cota(x, y) {
+      const a = Math.min(nx - 1.0001, Math.max(0, (x / L + 0.5) * (nx - 1))), b = Math.min(ny - 1.0001, Math.max(0, (y / W + 0.5) * (ny - 1))), i = a | 0, j = b | 0, u = a - i, v = b - j, k = j * nx + i;
+      return (z[k] * (1 - u) + z[k + 1] * u) * (1 - v) + (z[k + nx] * (1 - u) + z[k + nx + 1] * u) * v;
+    },
+    dentro(x, y) { let c = false; for (let i = 0, j = poli.length - 1; i < poli.length; j = i++) { const [a, b] = poli[i], [e, f] = poli[j]; if (b > y !== f > y && x < (e - a) * (y - b) / (f - b) + a) c = !c; } return c || poli.some(([a, b]) => Math.hypot(a - x, b - y) < 0.03 * L); }
+  };
+}
+
+// Coordenadas de campo (E, N ou lat, lon) de um ponto do terreno
+function paraCampo(l, x, y) {
+  const m = l.meu; if (!m) return [x + l.L / 2, y + l.W / 2];
+  const u = x + m.cu, v = y + m.cv, e = u * m.c - v * m.s, n = u * m.s + v * m.c;
+  return m.geo ? [m.O[1] + e / m.kx, m.O[0] + n / m.ky] : [m.O[0] + e, m.O[1] + n];
+}
+
+// Números do voo: fotos, tempo estimado, área e GSD no nível de decolagem
+function numerosVoo(l, v) {
+  const p = montarVoo(l, v), vel = Math.min(10, p.base / CAMERAS[v.cam].dt); let d = 0, curvas = 0;
+  p.rota.forEach((k, i) => { if (i) { const a = p.rota[i - 1]; d += Math.hypot(k.x - a.x, k.y - a.y); if (k.ax * a.ax + k.ay * a.ay < 0.5) curvas++; } });
+  return { voo: p, fotos: p.cams.length, tempo: d / vel + curvas * 5, area: l.L * l.W / 1e4, gsd: v.H / p.foco };
+}
+
+// Atende um pedido da página: cálculo do bloco com os melhores arranjos, ou busca de arranjo com folga
+const oficio = { id: 0, R: null };
+async function atender(p, enviar) {
+  const pausa = () => new Promise(f => setTimeout(f)), frac = q => [q.a / (oficio.R.nu - 1), q.b / (oficio.R.nv - 1)];
+  try {
+    if (p.folga) {
+      const { R } = oficio; let achou = null;
+      for (const r of comFolga(R, p.tol, p.bases.map(l => l.map(([a, b]) => Math.round(b * (R.nv - 1)) * R.nu + Math.round(a * (R.nu - 1)))))) { achou = r.ok ? r : null; enviar({ id: p.id, busca: r.l.length }); await pausa(); if (oficio.id !== p.id) return; }
+      return enviar({ id: p.id, folga: achou ? { alvos: achou.l.map(frac), perda: achou.p } : 'nenhum' });
+    }
+    oficio.id = p.id; const R = oficio.R = calcular(abrirLocal(p.local), p.voo); let n = 0;
+    enviar({ id: p.id, R }); await pausa();
+    for (const sel of otimizar(R, p.max)) {
+      const r = resumir(R, condicionar(R, sel, true).V, 1);
+      enviar({ id: p.id, n: ++n, alvos: sel.map(frac), pior: r.pior, rms: r.rmsZ, perda: perda(R, sel) }); await pausa(); if (oficio.id !== p.id) return;
+    }
+    enviar({ id: p.id, fim: true });
+  } catch (e) { enviar({ id: p.id, erro: String(e.message || e) }); }
+}
+if (typeof document === 'undefined' && typeof postMessage === 'function' && typeof module === 'undefined') onmessage = e => atender(e.data, postMessage);
+</script>
+<script>
+{
+const $ = i => document.getElementById(i), raiz = document.documentElement, parado = matchMedia('(prefers-reduced-motion:reduce)');
+const num = (x, d = 1) => x.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+const dist = m => m >= 0.995 ? num(m, m < 9.95 ? 1 : 0) + ' m' : num(m * 100) + ' cm';
+const tolera = () => dist(E.tol).replace(',0 ', ' ');
+const txt = (e, t) => { if (e.textContent !== t) e.textContent = t; };
+const lim = (x, a, b) => Math.min(b, Math.max(a, x));
+
+// ---------- Estado ----------
+const CANTOS = [[0.04, 0.05], [0.96, 0.05], [0.96, 0.95], [0.04, 0.95]], MAX = 10;
+const E = { local: 'loteamento', voos: {}, alvos: {}, tol: 0.085, meu: null, bal: !parado.matches };
+let L, malha, R = null, pos = null, res = null, curva = [], sel = -1, hist = [], pedido = 0, verVoo = false, mostrarVoo = 0, planta = false, fimCurva = false, procurando = false, NV = null, solo = null, movendo = false;
+const voo = () => E.voos[E.local] ||= { rtk: false, cruzada: false, obliqua: false, seguir: false, ...(L.voo || { cam: 'm3e', H: 100, sf: 80, sl: 70 }) };
+const alvos = () => E.alvos[E.local] ||= CANTOS.map(p => p.slice());
+const noh = p => ({ a: p[0] * (R.nu - 1), b: p[1] * (R.nv - 1) });
+const xy = p => posicao(L, p[0] * L.L, (p[1] - 0.5) * L.W);
+const podeIr = p => { const [x, y] = xy(p); return (!L.acesso || L.acesso(x, y)) && (!L.dentro || L.dentro(x, y)); };
+
+function guardar() { try { localStorage.setItem('terra-firme', JSON.stringify(E)); } catch {} }
+function lembrar(d) {
+  if (!d || typeof d !== 'object') return;
+  for (const k of ['local', 'voos', 'alvos', 'tol', 'meu', 'bal']) if (d[k] !== undefined && d[k] !== null) E[k] = d[k];
+  if (!LOCAIS[E.local] && !(E.local === 'meu' && E.meu)) E.local = 'loteamento';
+}
+
+// ---------- Cálculo em segundo plano ----------
+let operario = null;
+try { operario = new Worker(URL.createObjectURL(new Blob([$('motor').textContent], { type: 'text/javascript' }))); operario.onmessage = e => receber(e.data); operario.onerror = () => { operario = null; recalcular(); }; } catch {}
+let espera = 0;
+function recalcular(ja) {
+  clearTimeout(espera); NV = numerosVoo(L, voo()); pintarVoo(); linhasDoVoo();
+  if (NV.fotos > 1000) { pedido++; progresso(0); return semResultado(`Este voo teria ${NV.fotos.toLocaleString('pt-BR')} fotos e o simulador vai até 1.000. Voe mais alto ou reduza a sobreposição.`); }
+  progresso(0.12); $('painel').classList.add('velho'); $('melhor').disabled = $('minimo').disabled = $('folga').disabled = true;
+  espera = setTimeout(() => {
+    const p = { id: ++pedido, local: E.local === 'meu' ? E.meu : E.local, voo: { ...voo() }, max: MAX };
+    operario ? operario.postMessage(p) : atender(p, receber);
+  }, ja ? 0 : 160);
+}
+function receber(m) {
+  if (m.id !== pedido) return;
+  $('painel').classList.remove('velho');
+  if (m.erro) { progresso(0); return semResultado('O cálculo falhou com este voo. Mude a altura ou a sobreposição e tente de novo.'); }
+  if (m.busca) return txt($('folga'), `Testando ${m.busca} ${m.busca > 1 ? 'alvos' : 'alvo'}…`);
+  if (m.folga) { procurando = false; reserva = m.folga === 'nenhum' ? null : { ...m.folga, id: pedido, tol: E.tol }; if (m.folga === 'nenhum') { avisar(`Nem ${MAX} alvos aguentam perder um a ±${tolera()}`, 4500); return botoes(); } return levar(m.folga.alvos, recadoFolga()); }
+  if (m.R) { R = m.R; procurando = false; fimCurva = false; curva = [{ alvos: [], ...resumo([]) }]; progresso(0.3); atualizar(); }
+  if (m.n) { curva[m.n] = m; progresso(0.3 + 0.7 * m.n / MAX); desenharCurva(); botoes(); }
+  if (m.fim) { fimCurva = true; progresso(0); textos(); }
+}
+function semResultado(t) {
+  $('painel').classList.remove('velho'); R = pos = res = vis = null; curva = []; txt($('pior'), '±–'); $('pior').className = 'agua'; txt($('frase'), t); $('dica').hidden = false; txt($('dica'), ''); $('ficha').hidden = elPior.hidden = true;
+  for (const b of ['melhor', 'minimo', 'folga', 'mais', 'menos', 'desfazer']) $(b).disabled = true; txt($('melhor'), 'Sem resultado'); txt($('minimo'), 'Ajuste o voo para calcular'); $('curva').innerHTML = $('pec').innerHTML = ''; txt($('tpec'), 'O que este mapa atende'); sujo = true;
+}
+let reserva = null;
+const temFolga = () => reserva && reserva.id === pedido && reserva.tol === E.tol, recadoFolga = () => `${reserva.alvos.length} alvos: se um se perder, fica em ±${dist(reserva.perda)}`;
+const resumo = l => { const r = resumir(R, condicionar(R, l.map(noh), true).V, E.tol); return { pior: r.pior, rms: r.rmsZ }; };
+function progresso(f) { const b = $('barra').style; b.scale = `${f || 1} 1`; b.opacity = f ? 1 : 0; if (!f) setTimeout(() => { if (b.opacity === '0') b.scale = '0 1'; }, 420); }
+
+// ---------- WebGL ----------
+const tela = $('tela'), sobre = $('sobre'), gl = tela.getContext('webgl2', { antialias: true }), plano = gl ? null : tela.getContext('2d');
+const VS = `#version 300 es
+precision highp float;precision highp sampler2D;
+in vec3 aP;in vec3 aN;in vec2 aS;in float aK;
+uniform mat4 uM;uniform vec2 uG;uniform sampler2D uErro,uAmos;uniform vec4 uMix;uniform float uAmp,uTol,uBase,uZ,uEx,uT;
+out float vE,vZ,vK,vD,vH;out vec3 vN;out vec2 vS;
+vec4 pw(float t){return .5*vec4(t*(-1.+t*(2.-t)),2.+t*t*(3.*t-5.),t*(1.+t*(4.-3.*t)),t*t*(t-1.));}
+vec4 ler(sampler2D s,vec2 p){vec2 i=floor(p),f=p-i;vec4 a=pw(f.x),b=pw(f.y),r=vec4(0.);ivec2 m=ivec2(uG)-1;
+for(int j=0;j<4;j++)for(int k=0;k<4;k++)r+=a[k]*b[j]*texelFetch(s,clamp(ivec2(i)+ivec2(k-1,j-1),ivec2(0),m),0);return r;}
+void main(){vec2 p=aS*(uG-1.);vE=ler(uErro,p).r;float d=dot(ler(uAmos,p),uMix)/uTol;d=uAmp*5.*tanh(d/5.);
+float t=(aP.z-uZ)*uEx+d;vK=aK;vD=0.;vec3 q=vec3(aP.xy,t);if(aK>1.5){q.z=uBase;vD=t-uBase;}vH=(q.z-uBase)/uT;
+vZ=aP.z;vN=aN;vS=aS;gl_Position=uM*vec4(q,1.);}`;
+const FS = `#version 300 es
+precision highp float;
+in float vE,vZ,vK,vD,vH;in vec3 vN;in vec2 vS;uniform vec3 uC[8];uniform vec3 uTinta,uSolo;uniform float uTol,uCn,uFase,uT;uniform sampler2D uMapa;out vec4 cor;
+const float T[7]=float[7](.6,.78,.9,1.,1.4,2.3,4.5);
+float corte(float v,float l){float w=max(fwidth(v),1e-5);return smoothstep(l-w*.7,l+w*.7,v);}
+float risco(float q,float e){float w=fwidth(q);return (1.-smoothstep(e*.5,e*.5+1.,abs(fract(q-.5)-.5)/w))*smoothstep(.55,.25,w);}
+void main(){float r=exp(vE)/uTol;vec3 c=uC[0];for(int i=0;i<7;i++)c=mix(c,uC[i+1],corte(r,T[i]));
+if(vK<.5){float mar=corte(r,1.),fundo=smoothstep(1.,2.,r),s=dot(normalize(vN),vec3(-.52,.52,.68))/.68;c*=clamp(mix(1.,s,mar>.5?.42:.6),.55,1.22);
+float g=log(max(r,1.))/.16-uFase;c=mix(c,vec3(1.),mar*risco(g,1.)*exp(-(r-1.)*.85)*.8);
+float n=vZ/uCn;c=mix(c,uTinta,max(risco(n,.5)*.24,risco(n/5.,1.3)*.45)*(1.-.45*fundo));
+c=mix(c,uTinta,texture(uMapa,vS).a*(.62-.26*fundo));
+c=mix(c,uTinta,(1.-smoothstep(1.,2.2,abs(r-1.)/max(fwidth(r),1e-5)))*.9);}
+else{float d=vD/uT,a=min((r-1.)*.024,.046),k=floor(vH/.0125+.55*sin(vH*140.)),w=fwidth(d);
+vec3 s=uSolo*(.93+.2*fract(sin(k*12.99)*43758.5));s=mix(s*.62,s,smoothstep(.005-w,.005+w,d-max(a,0.)));
+c=mix(c,s,smoothstep(a-w,a+w,d));c*=clamp(.8+.3*dot(vN,vec3(-.6,-.55,0.)),.58,1.15);}
+cor=vec4(c,1.);}`;
+const VL = `#version 300 es
+precision highp float;in vec3 aA,aB;uniform mat4 uM;uniform vec2 uV;uniform float uL;out float vL;
+const vec2 Q[6]=vec2[6](vec2(0,-1),vec2(1,-1),vec2(1,1),vec2(0,-1),vec2(1,1),vec2(0,1));
+void main(){vec4 a=uM*vec4(aA,1.),b=uM*vec4(aB,1.);vec2 d=(b.xy/b.w-a.xy/a.w)*uV;d=length(d)<1e-4?vec2(1,0):normalize(d);vec2 q=Q[gl_VertexID];
+vec4 p=mix(a,b,q.x);p.xy+=vec2(-d.y,d.x)*q.y*(uL+1.)/uV*p.w;vL=q.y;gl_Position=p;}`;
+const FL = `#version 300 es
+precision highp float;in float vL;uniform vec4 uCor;uniform float uL;out vec4 cor;void main(){float a=uCor.a*(1.-smoothstep(uL/(uL+1.),1.,abs(vL)));cor=vec4(uCor.rgb*a,a);}`;
+const VP = `#version 300 es
+precision highp float;in vec3 aA;uniform mat4 uM;uniform float uL;void main(){gl_Position=uM*vec4(aA,1.);gl_PointSize=uL;}`;
+const FP = `#version 300 es
+precision highp float;uniform vec4 uCor;uniform float uBola;out vec4 cor;void main(){float a=uCor.a;if(uBola>.5)a*=1.-smoothstep(.36,.5,length(gl_PointCoord-.5));cor=vec4(uCor.rgb*a,a);}`;
+function programa(v, f) {
+  const p = gl.createProgram();
+  for (const [t, s] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw Error(gl.getShaderInfoLog(o)); gl.attachShader(p, o); }
+  gl.linkProgram(p); const u = {}, a = {};
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) { const n = gl.getActiveUniform(p, i).name.replace('[0]', ''); u[n] = gl.getUniformLocation(p, n); }
+  for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_ATTRIBUTES); i++) { const n = gl.getActiveAttrib(p, i).name; a[n] = gl.getAttribLocation(p, n); }
+  return { p, u, a };
+}
+const prog = gl && { terreno: programa(VS, FS), linha: programa(VL, FL), ponto: programa(VP, FP) };
+const vao = gl && gl.createVertexArray(), bV = gl && gl.createBuffer(), bI = gl && gl.createBuffer(), bL = gl && gl.createBuffer(), bS = gl && gl.createBuffer();
+const tErro = gl && gl.createTexture(), tAmos = gl && gl.createTexture(), tMapa = gl && gl.createTexture();
+let cores = null;
+function lerCores() {
+  const i = document.createElement('i'); sobre.append(i);
+  const ler = n => { i.style.color = `var(--${n})`; return getComputedStyle(i).color.match(/[\d.]+/g).slice(0, 3).map(x => x / 255); };
+  cores = { faixa: ['t4', 't3', 't2', 't1', 'm1', 'm2', 'm3', 'm4'].map(ler), tinta: ler('tinta'), solo: ler('solo'), fita: ler('fita'), campo: ler('campo'), folha: ler('folha') }; i.remove(); sujo = true;
+}
+
+// Malha do terreno com paredes, para o bloco parecer um corte de maquete
+function criarMalha(l) {
+  const p = Math.sqrt(l.L * l.W / 15000), mu = Math.min(420, Math.ceil(l.L / p) + 1), mv = Math.min(420, Math.ceil(l.W / p) + 1), n = mu * mv, X = new Float32Array(3 * n);
+  let z0 = 1e9, z1 = -1e9;
+  for (let k = 0; k < n; k++) { const [x, y] = posicao(l, (k % mu) / (mu - 1) * l.L, (((k / mu) | 0) / (mv - 1) - 0.5) * l.W), z = l.cota(x, y); X.set([x, y, z], 3 * k); z0 = Math.min(z0, z); z1 = Math.max(z1, z); }
+  const T = Math.max(l.L, l.W), ex = lim(0.13 * T / (z1 - z0 + 0.5), 1, 4), zm = (z0 + z1) / 2, base = -((z1 - z0) / 2 * ex + 0.055 * T), v = [], ind = [], h = T / 300;
+  for (let k = 0; k < n; k++) {
+    const x = X[3 * k], y = X[3 * k + 1], a = -(l.cota(x + h, y) - l.cota(x - h, y)) / (2 * h) * ex, b = -(l.cota(x, y + h) - l.cota(x, y - h)) / (2 * h) * ex, c = Math.hypot(a, b, 1);
+    v.push(x, y, X[3 * k + 2], a / c, b / c, 1 / c, (k % mu) / (mu - 1), ((k / mu) | 0) / (mv - 1), 0);
+  }
+  for (let j = 0; j < mv - 1; j++) for (let i = 0; i < mu - 1; i++) { const k = j * mu + i; ind.push(k, k + 1, k + mu, k + 1, k + mu + 1, k + mu); }
+  const lado = l2 => { for (let q = 0; q < l2.length; q++) {
+    const k = l2[q], a = l2[Math.max(0, q - 1)], b = l2[Math.min(l2.length - 1, q + 1)], dx = X[3 * b] - X[3 * a], dy = X[3 * b + 1] - X[3 * a + 1], d = Math.hypot(dx, dy), o = v.length / 9;
+    for (const f of [1, 2]) v.push(X[3 * k], X[3 * k + 1], X[3 * k + 2], dy / d, -dx / d, 0, (k % mu) / (mu - 1), ((k / mu) | 0) / (mv - 1), f);
+    if (q < l2.length - 1) ind.push(o, o + 1, o + 2, o + 1, o + 3, o + 2);
+  } };
+  const f = (n, g) => Array.from({ length: n }, (_, i) => g(i));
+  lado(f(mu, i => i)); lado(f(mv, j => j * mu + mu - 1)); lado(f(mu, i => mv * mu - 1 - i)); lado(f(mv, j => (mv - 1 - j) * mu));
+  const sombra = []; for (let i = 0; i < mu; i++) for (const j of [0, mv - 1]) { const k = j * mu + i; sombra.push(X[3 * k] + 0.05 * T, X[3 * k + 1] - 0.05 * T, base); }
+  return { mu, mv, n, X, ex, zm, base, T, z0, z1, sombra, v: new Float32Array(v), i: new Uint32Array(ind), alt: z => (z - zm) * ex };
+}
+function carregarMalha() {
+  if (!gl) return;
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, bV); gl.bufferData(gl.ARRAY_BUFFER, malha.v, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, bI); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, malha.i, gl.STATIC_DRAW);
+  for (const [n, t, o] of [['aP', 3, 0], ['aN', 3, 12], ['aS', 2, 24], ['aK', 1, 32]]) { const a = prog.terreno.a[n]; gl.enableVertexAttribArray(a); gl.vertexAttribPointer(a, t, gl.FLOAT, false, 36, o); }
+  gl.bindVertexArray(null);
+  gl.bindBuffer(gl.ARRAY_BUFFER, bS); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(malha.sombra), gl.STATIC_DRAW);
+  gl.bindTexture(gl.TEXTURE_2D, tMapa); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, desenhoDoMapa(L)); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+  gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  const an = gl.getExtension('EXT_texture_filter_anisotropic'); if (an) gl.texParameterf(gl.TEXTURE_2D, an.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+}
+
+// Desenho cartográfico de cada terreno, em traço, aplicado sobre o relevo
+function desenhoDoMapa(l) {
+  const c = document.createElement('canvas'), k = Math.min(2048 / Math.max(l.L, l.W), 5); c.width = Math.round(l.L * k); c.height = Math.round(l.W * k);
+  const g = c.getContext('2d'), u = Math.max(l.L, l.W) / 380; g.setTransform(k, 0, 0, -k, c.width / 2, c.height / 2); g.lineCap = 'round';
+  const tr = (pts, w, a = 1, tracejado = []) => { g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.lineWidth = w * u; g.globalAlpha = a; g.setLineDash(tracejado); g.stroke(); };
+  const arco = (x, y, r, w, a, d) => tr(Array.from({ length: 121 }, (_, i) => [x + r * Math.cos(i * Math.PI / 60), y + r * Math.sin(i * Math.PI / 60)]), w, a, d);
+  if (l === LOCAIS.loteamento) {
+    const X = [-186, -96, 0, 96, 186], Y = [-44, 24, 34, 100, 110, 134];
+    for (const [a, b] of [[24, 34], [100, 110]]) { tr([[-190, a], [190, a]], 1.1, .9); tr([[-190, b], [190, b]], 1.1, .9); }
+    for (const x of X.slice(1, 4)) for (const [a, b] of [[-44, 24], [34, 100], [110, 140]]) for (const d of [-4, 4]) tr([[x + d, a], [x + d, b]], 1.1, .9);
+    tr([[-190, -44], [190, -44]], 1.1, .9);
+    for (let i = 0; i < 4; i++) for (const [a, b] of [[-44, 24], [34, 100], [110, 140]]) {
+      if (i === 1 && a === 34) { arco(-48, 67, 20, .9, .8); arco(-48, 67, 9, .7, .6); continue; }
+      const x0 = X[i] + (i ? 4 : -4), x1 = X[i + 1] - (i < 3 ? 4 : -4), m = (a + b) / 2; if (b < 140) tr([[x0, m], [x1, m]], .6, .7);
+      for (let x = x0 + 12; x < x1 - 4; x += 12) tr([[x, a], [x, b]], .6, .6);
+    }
+    for (let i = 0; i < 90; i++) { const x = -185 + 370 * acaso(i, 3), y = -138 + 84 * acaso(i, 9); arco(x, y, 2 + 2 * acaso(i, 5), .7, .5); }
+  } else if (l === LOCAIS.mina) {
+    const cr = (R0, a) => { const m = 1 + 0.07 * Math.sin(3 * a + 1) + 0.05 * Math.sin(5 * a), p = R0 / (Math.hypot(Math.cos(a) / 1.25, Math.sin(a)) * m); return [p * Math.cos(a), p * Math.sin(a)]; };
+    for (let q = 0; q < 4; q++) {
+      tr(Array.from({ length: 241 }, (_, i) => cr(65 + 24 * q, i * Math.PI / 120)), 1.3, .95);
+      const n = 70 + 26 * q; for (let i = 0; i < n; i++) { const a = i / n * 2 * Math.PI, A = cr(65 + 24 * q, a), B = cr(56 + 24 * q, a), f = i % 2 ? .45 : 1; tr([A, [A[0] + (B[0] - A[0]) * f, A[1] + (B[1] - A[1]) * f]], .8, .75); }
+    }
+    tr(Array.from({ length: 61 }, (_, i) => [6 + 36 * Math.cos(i * Math.PI / 30), -4 + 26 * Math.sin(i * Math.PI / 30)]), 1.1, .9);
+    tr([[210, -120], [170, -128], [120, -140], [40, -150], [-60, -152], [-140, -140], [-210, -118]], 1.1, .8); tr([[210, -112], [170, -120], [120, -132], [40, -142], [-60, -144], [-140, -132], [-210, -110]], 1.1, .8);
+  } else if (l === LOCAIS.rodovia) {
+    for (const t of [-7, 7]) tr([[-430, t], [430, t]], 1.6, .95);
+    tr([[-430, 0], [430, 0]], 1.1, .9, [9, 7]);
+    for (let i = 0, s = -426; s < 430; s += 7, i++) for (const o of [-1, 1]) {
+      const h = t => { const [x, y] = posicao(l, s + 430, o * t); return l.cota(x, y); }, d = h(34) - h(9); if (Math.abs(d) < 1.6) continue;
+      const a = d > 0 ? 34 : 9, b = d > 0 ? 9 : 34, f = i % 2 ? .35 : .75; tr([[s, o * a], [s, o * (a + (b - a) * f)]], 1, .7);
+    }
+    tr([[60, 60], [78, 34], [84, 7]], 1.2, .8); tr([[70, 60], [87, 34], [93, 7]], 1.2, .8);
+  } else if (l === LOCAIS.lavoura) {
+    for (const [x, y, r, a] of [[-105, 28, 160, .7], [168, -72, 98, 2.4], [178, 112, 84, 4]]) { arco(x, y, r, 1.8, .95); for (let q = 14; q < r; q += 14) arco(x, y, q, .6, .45); tr([[x, y], [x + r * Math.cos(a), y + r * Math.sin(a)]], 2.4, .95); arco(x, y, 3, 2.4, .9); }
+    tr([[-280, -176], [40, -186], [280, -186]], 1.4, .8); tr([[-280, -183], [40, -193], [280, -193]], 1.4, .8);
+  }
+  if (l.acesso || l.dentro) for (let y = -l.W / 2; y < l.W / 2; y += 5 * u) for (let x = -l.L / 2; x < l.L / 2; x += 5 * u) {
+    const [a, b] = l.eixo ? posicao(l, x + l.L / 2, y) : [x, y];
+    if (l.eixo && Math.abs(y) < 9) continue;
+    if ((l.acesso && !l.acesso(a, b)) || (l.dentro && !l.dentro(a, b))) tr([[x, y], [x + 3.4 * u, y + 3.4 * u]], .8, .55);
+  }
+  const m = l.L > 700 ? 100 : 50;
+  if (!l.eixo) for (let x = Math.ceil(-l.L / 2 / m) * m; x < l.L / 2; x += m) for (let y = Math.ceil(-l.W / 2 / m) * m; y < l.W / 2; y += m) { tr([[x - 3 * u, y], [x + 3 * u, y]], .9, 1); tr([[x, y - 3 * u], [x, y + 3 * u]], .9, 1); }
+  return c;
+}
+
+// ---------- Câmera da cena ----------
+const VISTA = { loteamento: [-0.52, 0.66], mina: [-0.5, 0.82], rodovia: [-0.86, 0.72], lavoura: [-0.42, 0.66], meu: [-0.5, 0.7] };
+const cam = { az: -0.52, el: 0.66, zoom: 1, px: 0, py: 0 }, meta = { ...cam };
+let M4 = null, mv = null, sujo = true, versao = 0, telaPts = null, ptsVersao = -1, larg = 1, alt = 1, dpr = 1, topoLivre = 100;
+function matriz() {
+  const ca = Math.cos(cam.az), sa = Math.sin(cam.az), ce = Math.cos(cam.el), se = Math.sin(cam.el), r = [ca, sa, 0], f = [-sa * ce, ca * ce, -se], u = [sa * se * -1, ca * se, ce];
+  u[0] = r[1] * f[2] - r[2] * f[1]; u[1] = r[2] * f[0] - r[0] * f[2]; u[2] = r[0] * f[1] - r[1] * f[0];
+  const ty = Math.tan(0.24), tx = ty * larg / alt, topo = topoLivre + (planta ? 48 : 34), fundo = 70, cy = 1 - (topo + (alt - topo - fundo) / 2) / alt * 2, hy = (alt - topo - fundo) / alt * 0.96, hx = 1 - 28 / larg;
+  const { L: l, W: w } = L, T = malha.T, P = [];
+  for (const s of [0, 0.25, 0.5, 0.75, 1]) for (const t of [-0.5, 0.5]) { const [x, y] = posicao(L, s * l, t * w); P.push([x, y, malha.base], [x, y, malha.alt(malha.z1)]); }
+  if (mostrarVoo > 0) for (const e of seg.borda) P.push(e.map(v => v * mostrarVoo));
+  let d = 3 * T, x0, x1, y0, y1;
+  for (let i = 0; i < 6; i++) {
+    x0 = y0 = 1e9; x1 = y1 = -1e9;
+    for (const p of P) { const z = d + p[0] * f[0] + p[1] * f[1] + p[2] * f[2], x = (p[0] * r[0] + p[1] * r[1]) / (z * tx), y = (p[0] * u[0] + p[1] * u[1] + p[2] * u[2]) / (z * ty); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+    d *= Math.max((x1 - x0) / (2 * hx), (y1 - y0) / (2 * hy));
+  }
+  const ox = -(x0 + x1) / 2 + cam.px, oy = cy - (y0 + y1) / 2 + cam.py, k = d / cam.zoom, n = k * 0.04, F = k * 5, A = (F + n) / (n - F), B = 2 * F * n / (n - F);
+  const linha = (v, e) => [v[0] * e, v[1] * e, v[2] * e], X = linha(r, 1 / tx), Y = linha(u, 1 / ty), m = new Float32Array(16);
+  // linhas da matriz: x + ox·w, y + oy·w, z, w, com w = distância ao longo da visada
+  for (let i = 0; i < 3; i++) { m[i * 4] = X[i] + ox * f[i]; m[i * 4 + 1] = Y[i] + oy * f[i]; m[i * 4 + 2] = -A * f[i]; m[i * 4 + 3] = f[i]; }
+  m[12] = ox * k; m[13] = oy * k; m[14] = -A * k + B; m[15] = k;
+  mv = { r, f, u, k }; M4 = m; versao++;
+}
+const proj = (x, y, z) => { const m = M4, w = m[3] * x + m[7] * y + m[11] * z + m[15]; return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * 0.5 + 0.5) * larg, (0.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * 0.5) * alt, w]; };
+
+// Ponto do terreno sob o toque, com posição contínua dentro do triângulo
+function tocar(px, py, perto) {
+  const { X, mu, mv: mm, n } = malha;
+  if (ptsVersao !== versao) { telaPts ||= new Float32Array(3 * 420 * 420); for (let k = 0; k < n; k++) { const p = proj(X[3 * k], X[3 * k + 1], malha.alt(X[3 * k + 2])); telaPts[3 * k] = p[0]; telaPts[3 * k + 1] = p[1]; telaPts[3 * k + 2] = p[2]; } ptsVersao = versao; }
+  const S = telaPts; let melhor = null, wz = Infinity;
+  const tri = (a, b, c) => {
+    const ax = S[3 * a], ay = S[3 * a + 1], bx = S[3 * b], by = S[3 * b + 1], cx = S[3 * c], cy = S[3 * c + 1], D = (by - cy) * (ax - cx) + (cx - bx) * (ay - cy); if (!D) return;
+    const u = ((by - cy) * (px - cx) + (cx - bx) * (py - cy)) / D, v = ((cy - ay) * (px - cx) + (ax - cx) * (py - cy)) / D, w = 1 - u - v; if (u < 0 || v < 0 || w < 0) return;
+    const z = u * S[3 * a + 2] + v * S[3 * b + 2] + w * S[3 * c + 2]; if (z < wz) { wz = z; const s = q => (q % mu) / (mu - 1), t = q => ((q / mu) | 0) / (mm - 1); melhor = [u * s(a) + v * s(b) + w * s(c), u * t(a) + v * t(b) + w * t(c)]; }
+  };
+  for (let j = 0; j < mm - 1; j++) for (let i = 0; i < mu - 1; i++) { const k = j * mu + i; tri(k, k + 1, k + mu); tri(k + 1, k + mu + 1, k + mu); }
+  if (melhor || !perto) return melhor;
+  let b = 0, bd = Infinity; for (let k = 0; k < n; k++) { const d = (S[3 * k] - px) ** 2 + (S[3 * k + 1] - py) ** 2; if (d < bd) { bd = d; b = k; } }
+  return [(b % mu) / (mu - 1), ((b / mu) | 0) / (mm - 1)];
+}
+
+// ---------- Linhas: rota, raios das fotos e pirâmide da foto ----------
+const seg = { rota: [], fotos: [], raios: [], borda: [] };
+const altFoto = k => malha.alt(NV.voo.solo) + (k.z - NV.voo.solo);
+function linhasDoVoo() {
+  const r = NV.voo.rota; seg.rota = []; seg.fotos = [];
+  r.forEach((k, i) => { seg.fotos.push(k.x, k.y, altFoto(k)); if (i) seg.rota.push(r[i - 1].x, r[i - 1].y, altFoto(r[i - 1]), k.x, k.y, altFoto(k)); });
+  seg.borda = Array.from({ length: 12 }, (_, i) => { const c = Math.cos(i * Math.PI / 6), s = Math.sin(i * Math.PI / 6), k = r.reduce((m, q) => q.x * c + q.y * s > m.x * c + m.y * s ? q : m); return [k.x, k.y, altFoto(k)]; });
+  raios(); sujo = true;
+}
+function vistas(p) {
+  const [x, y] = xy(p), z = L.cota(x, y), c = CAMERAS[voo().cam]; if (L.relevoForte === undefined) L.relevoForte = declividadeMax(L) > 0.45;
+  solo ||= rasterizar(L, 60);
+  return NV.voo.cams.filter(k => projetar(c, k, NV.voo.foco, x, y, z) && (!L.relevoForte || visada(solo, k, x, y, z)));
+}
+function raios() {
+  seg.raios = []; const p = alvos()[sel]; if (!p) return;
+  const [x, y] = xy(p), z = malha.alt(L.cota(x, y));
+  for (const k of vistas(p)) seg.raios.push(x, y, z, k.x, k.y, altFoto(k));
+}
+function piramide(t) {
+  const r = NV.voo.rota, i = Math.floor(t) % r.length, k = r[i], c = CAMERAS[voo().cam], st = Math.sin(k.tau), ct = Math.cos(k.tau), o = [k.x, k.y, altFoto(k)], q = [], s = [];
+  for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) {
+    const u = a * c.w / 2 / NV.voo.foco, v = b * c.h / 2 / NV.voo.foco, h = st - v * ct, d = [u * k.ay + h * k.ax, -u * k.ax + h * k.ay, -v * st - ct]; let g = NV.voo.solo, x, y;
+    for (let j = 0; j < 4; j++) { const e = (g - k.z) / d[2]; x = k.x + d[0] * e; y = k.y + d[1] * e; g = L.cota(x, y); } q.push([x, y, malha.alt(g) + 0.004 * malha.T]);
+  }
+  q.forEach((p, i) => { s.push(...o, ...p, ...p, ...q[(i + 1) % 4]); }); return { s, o, q: [...q[0], ...q[1], ...q[3], ...q[2]] };
+}
+function tracar(v, cor, w, a) {
+  if (!v.length) return; const p = prog.linha; gl.useProgram(p.p); gl.bindBuffer(gl.ARRAY_BUFFER, bL); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  for (const [n, o] of [['aA', 0], ['aB', 12]]) { gl.enableVertexAttribArray(p.a[n]); gl.vertexAttribPointer(p.a[n], 3, gl.FLOAT, false, 24, o); gl.vertexAttribDivisor(p.a[n], 1); }
+  gl.uniformMatrix4fv(p.u.uM, false, M4); gl.uniform2f(p.u.uV, tela.width / 2, tela.height / 2); gl.uniform1f(p.u.uL, w * dpr / 2); gl.uniform4f(p.u.uCor, ...cor, a); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, v.length / 6);
+  for (const n of ['aA', 'aB']) { gl.vertexAttribDivisor(p.a[n], 0); gl.disableVertexAttribArray(p.a[n]); }
+}
+function pontos(v, cor, tam, a, modo = gl.POINTS, buf) {
+  const p = prog.ponto; gl.useProgram(p.p); gl.bindBuffer(gl.ARRAY_BUFFER, buf || bL); if (!buf) gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(p.a.aA); gl.vertexAttribPointer(p.a.aA, 3, gl.FLOAT, false, 0, 0); gl.uniformMatrix4fv(p.u.uM, false, M4); gl.uniform1f(p.u.uL, tam * dpr); gl.uniform1f(p.u.uBola, modo === gl.POINTS ? 1 : 0); gl.uniform4f(p.u.uCor, ...cor, a); gl.drawArrays(modo, 0, (buf ? malha.sombra : v).length / 3); gl.disableVertexAttribArray(p.a.aA);
+}
+
+// ---------- Quadro ----------
+let vis = null, relogio = 0, fase = 0, antes = 0, pintado = 0, lentos = 0, viagem = null;
+function textura(t, w, h, d, f, i) { gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, i, w, h, 0, f, gl.FLOAT, d); for (const q of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, q, gl.NEAREST); for (const q of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, q, gl.CLAMP_TO_EDGE); }
+function quadro(agora) {
+  requestAnimationFrame(quadro);
+  const dt = Math.min(0.05, (agora - antes) / 1000 || 0); antes = agora; if (document.hidden || !malha) return;
+  if (viagem) { const q = lim((agora - viagem.t0) / viagem.d, 0, 1), s = q < .5 ? 4 * q ** 3 : 1 - (2 - 2 * q) ** 3 / 2; E.alvos[E.local] = viagem.de.map((a, i) => [a[0] + (viagem.para[i][0] - a[0]) * s, a[1] + (viagem.para[i][1] - a[1]) * s]); if (q === 1) { E.alvos[E.local] = viagem.para.map(p => p.slice()); const v = viagem; viagem = null; guardar(); atualizar(); const q = v.para.length; avisar(v.recado || (v.n === q ? `Mesmos ${q} alvos: de ±${dist(v.antes).replace(res.pior < 0.995 ? ' cm' : '', '')} para ±${dist(res.pior)}` : `Com ${q} ${q > 1 ? 'alvos' : 'alvo'}, ±${dist(res.pior)} no pior ponto`), 5200); } else atualizar(true); }
+  let anda = 0; const kc = 1 - Math.exp(-dt / 0.11);
+  for (const k in cam) { const d = meta[k] - cam[k]; if (Math.abs(d) > 1e-4) { cam[k] += parado.matches ? d : d * kc; anda = 1; } }
+  const mvAlvo = verVoo || agora < mostrarAte ? 1 : 0; if (Math.abs(mvAlvo - mostrarVoo) > 1e-3) { mostrarVoo += (mvAlvo - mostrarVoo) * (parado.matches ? 1 : kc); if (Math.abs(mvAlvo - mostrarVoo) < 0.004) mostrarVoo = mvAlvo; anda = 1; }
+  if (vis && pos) { const f = parado.matches ? 1 : 1 - Math.exp(-dt / 0.1); let m = 0; for (let k = 0; k < vis.e.length; k++) { const d = pos.logE[k] - vis.e[k]; vis.e[k] += d * f; m = Math.max(m, Math.abs(d)); } for (let k = 0; k < vis.a.length; k++) vis.a[k] += (pos.am[k] - vis.a[k]) * f; if (m > 2e-3) anda = 1; }
+  if (E.bal) { relogio += dt; fase += dt * 0.35; }
+  if (!(anda || sujo || E.bal || mostrarVoo) || (!anda && !sujo && !movendo && agora - pintado < 30)) return;
+  sujo = false; pintado = agora; matriz(); if (cores) gl ? pintar(agora) : pintarPlano(); sobrepor();
+  if (dt > 0.034 && E.bal) { if (++lentos > 24 && dpr > 1.3) { dpr = Math.max(1.25, dpr * 0.8); lentos = 0; ajustar(true); } } else lentos = Math.max(0, lentos - 1);
+}
+function pintar(agora) {
+  gl.viewport(0, 0, tela.width, tela.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST); pontos(null, [0.01, 0.13, 0.17], 1, 0.16, gl.TRIANGLE_STRIP, bS); gl.enable(gl.DEPTH_TEST);
+  const p = prog.terreno, u = p.u; gl.useProgram(p.p); gl.bindVertexArray(vao);
+  const nu = R ? R.nu : 2, nv = R ? R.nv : 2;
+  gl.activeTexture(gl.TEXTURE0); textura(tErro, nu, nv, vis ? vis.e : new Float32Array(4).fill(0), gl.RED, gl.R32F); gl.activeTexture(gl.TEXTURE1); textura(tAmos, nu, nv, vis ? vis.a : new Float32Array(16), gl.RGBA, gl.RGBA32F); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tMapa);
+  gl.uniform1i(u.uErro, 0); gl.uniform1i(u.uAmos, 1); gl.uniform1i(u.uMapa, 2); gl.uniformMatrix4fv(u.uM, false, M4); gl.uniform2f(u.uG, nu, nv);
+  const a = relogio * 0.9, b = relogio * 1.33 + 1, c = relogio * 0.21; gl.uniform4f(u.uMix, Math.cos(a) * Math.cos(c), Math.sin(a) * Math.cos(c), Math.cos(b) * Math.sin(c), Math.sin(b) * Math.sin(c));
+  gl.uniform1f(u.uAmp, E.bal ? 0.011 * malha.T : 0); gl.uniform1f(u.uTol, E.tol); gl.uniform1f(u.uBase, malha.base); gl.uniform1f(u.uZ, malha.zm); gl.uniform1f(u.uEx, malha.ex); gl.uniform1f(u.uT, malha.T);
+  const r = malha.z1 - malha.z0; gl.uniform1f(u.uCn, r > 45 ? 5 : r > 18 ? 2 : r > 7 ? 1 : 0.5); gl.uniform1f(u.uFase, fase);
+  gl.uniform3fv(u.uC, cores.faixa.flat()); gl.uniform3fv(u.uTinta, [0.02, 0.15, 0.2]); gl.uniform3fv(u.uSolo, cores.solo);
+  gl.drawElements(gl.TRIANGLES, malha.i.length, gl.UNSIGNED_INT, 0); gl.bindVertexArray(null); gl.activeTexture(gl.TEXTURE0);
+  gl.depthMask(false);
+  if (mostrarVoo > 0.01) {
+    tracar(seg.rota, cores.tinta, 1.4, 0.45 * mostrarVoo); pontos(seg.fotos, cores.tinta, 5, 0.8 * mostrarVoo);
+    if (!parado.matches) { const f = piramide(agora / 220); gl.disable(gl.DEPTH_TEST); pontos(f.q, [1, 1, 1], 1, 0.38 * mostrarVoo, gl.TRIANGLE_STRIP); gl.enable(gl.DEPTH_TEST); tracar(f.s, cores.tinta, 1.3, 0.85 * mostrarVoo); pontos(f.o, cores.fita, 14, mostrarVoo); }
+  }
+  if (seg.raios.length && (movendo || sel >= 0)) { tracar(seg.raios, cores.fita, 1.3, movendo ? 0.7 : 0.42); const v = []; for (let i = 3; i < seg.raios.length; i += 6) v.push(seg.raios[i], seg.raios[i + 1], seg.raios[i + 2]); pontos(v, cores.fita, 6, movendo ? 0.95 : 0.6); }
+  gl.depthMask(true);
+}
+
+// Sem WebGL 2: mesma cena em Canvas 2D, sem o balanço
+function pintarPlano() {
+  const g = plano, { mu, mv: mm, X, v, base, T } = malha, rgb = (c, s = 1) => `rgb(${c.map(x => Math.round(lim(x * s, 0, 1) * 255)).join()})`, P = (k, z) => proj(X[3 * k], X[3 * k + 1], z ?? malha.alt(X[3 * k + 2]));
+  const erro = (s, t) => { if (!vis) return 9; const a = s * (R.nu - 1), b = t * (R.nv - 1); return pesos(R, a, b).reduce((m, [k, p]) => m + p * vis.e[k], 0); }, classe = r => { const q = [0.6, 0.78, 0.9, 1, 1.4, 2.3, 4.5].findIndex(l => r < l); return cores.faixa[q < 0 ? 7 : q]; };
+  const poli = (l, c) => { g.beginPath(); l.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.closePath(); g.fillStyle = g.strokeStyle = c; g.fill(); g.stroke(); };
+  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, larg, alt); g.lineWidth = 0.8;
+  const S = malha.sombra, m = S.length / 6, so = []; for (let i = 0; i < m; i++) so.push(proj(S[6 * i], S[6 * i + 1], base)); for (let i = m - 1; i >= 0; i--) so.push(proj(S[6 * i + 3], S[6 * i + 4], base)); g.globalAlpha = 0.16; poli(so, '#02212b'); g.globalAlpha = 1;
+  const lado = (n, f) => { for (let q = 0; q < n - 1; q += 3) { const a = f(q), b = f(Math.min(n - 1, q + 3)), A = P(a), B = P(b), C = P(b, base), D = P(a, base); if ((B[0] - A[0]) * (D[1] - A[1]) - (B[1] - A[1]) * (D[0] - A[0]) <= 0) continue; const r = Math.exp(erro((a % mu) / (mu - 1), ((a / mu) | 0) / (mm - 1))) / E.tol, w = lim((r - 1) * 0.35, 0, 0.8), m1 = [A[0] + (D[0] - A[0]) * w, A[1] + (D[1] - A[1]) * w], m2 = [B[0] + (C[0] - B[0]) * w, B[1] + (C[1] - B[1]) * w]; if (w) poli([A, B, m2, m1], rgb(classe(r), 0.85)); poli([m1, m2, C, D], rgb(cores.solo, 0.95)); } };
+  lado(mu, i => i); lado(mm, j => j * mu + mu - 1); lado(mu, i => mm * mu - 1 - i); lado(mm, j => (mm - 1 - j) * mu);
+  const cel = []; for (let j = 0; j < mm - 1; j += 2) for (let i = 0; i < mu - 1; i += 2) { const i2 = Math.min(mu - 1, i + 2), j2 = Math.min(mm - 1, j + 2), k = j * mu + i, c = [P(k), P(j * mu + i2), P(j2 * mu + i2), P(j2 * mu + i)], o = 9 * k; cel.push([c[0][2] + c[2][2], c, Math.exp(erro((i + i2) / 2 / (mu - 1), (j + j2) / 2 / (mm - 1))) / E.tol, (-0.52 * v[o + 3] + 0.52 * v[o + 4] + 0.68 * v[o + 5]) / 0.68]); }
+  cel.sort((a, b) => b[0] - a[0]); for (const [, c, r, s] of cel) poli(c, rgb(classe(r), lim(1 + (s - 1) * (r > 1 ? 0.42 : 0.6), 0.55, 1.2)));
+  const tr = (l, c, a, w) => { g.globalAlpha = a; g.strokeStyle = c; g.lineWidth = w; g.beginPath(); for (let i = 0; i < l.length; i += 6) { const A = proj(l[i], l[i + 1], l[i + 2]), B = proj(l[i + 3], l[i + 4], l[i + 5]); g.moveTo(A[0], A[1]); g.lineTo(B[0], B[1]); } g.stroke(); g.globalAlpha = 1; };
+  if (mostrarVoo > 0.01) tr(seg.rota, rgb(cores.tinta), 0.5 * mostrarVoo, 1.3); if (sel >= 0) tr(seg.raios, rgb(cores.fita), 0.5, 1.2);
+}
+
+// ---------- Alvos e rótulos por cima da cena ----------
+const elPior = document.createElement('div'); elPior.className = 'rotulo'; elPior.id = 'pior3d'; elPior.innerHTML = '<b></b><small>pior ponto</small>'; elPior.hidden = true;
+const cotas = [0, 1].map(() => { const d = document.createElement('div'); d.className = 'rotulo cota3d'; return d; });
+sobre.append(...cotas, elPior);
+let botoesAlvo = [];
+function montarAlvos() {
+  const l = alvos();
+  while (botoesAlvo.length > l.length) botoesAlvo.pop().remove();
+  while (botoesAlvo.length < l.length) {
+    const b = document.createElement('button'), i = botoesAlvo.length; b.className = 'alvo';
+    b.innerHTML = `<svg viewBox="0 0 48 66" aria-hidden="true"><g class="placa" style="transform-origin:24px 58px"><circle cx="24" cy="58" r="8" fill="#fff"/><path d="M24 58V50A8 8 0 0 1 32 58ZM24 58V66A8 8 0 0 1 16 58Z" fill="#05303c"/><circle cx="24" cy="58" r="8" fill="none" stroke="#05303c" stroke-width="1.6"/></g><path class="haste" d="M24 58V6"/><path class="bandeira" d="M24 5H47L41 14 47 23H24Z"/><text x="33" y="18.5"></text></svg>`;
+    arrastavel(b, i); sobre.append(b); botoesAlvo.push(b);
+  }
+  l.forEach((p, i) => { const b = botoesAlvo[i]; txt(b.querySelector('text'), String(i + 1)); b.setAttribute('aria-pressed', i === sel); b.setAttribute('aria-label', `Alvo ${i + 1}. Setas movem, Delete tira.`); });
+}
+function escondido(x, y, z) {
+  solo ||= rasterizar(L, 60); const e = mv.f.map(v => -v), T = malha.T;
+  for (let i = 1; i < 26; i++) { const q = (i / 26) ** 1.6 * T * 0.9, X = x + e[0] * q, Y = y + e[1] * q; if (Math.abs(X) > L.L / 2 || (!L.eixo && Math.abs(Y) > L.W / 2)) return false; if (malha.alt(solo(X, Y)) > z + e[2] * q + 0.012 * T) return true; }
+  return false;
+}
+function sobrepor() {
+  if (botoesAlvo.length !== alvos().length) montarAlvos();
+  const achata = Math.max(0.3, Math.sin(cam.el));
+  alvos().forEach((p, i) => { const [x, y] = xy(p), z = malha.alt(L.cota(x, y)), s = proj(x, y, z), b = botoesAlvo[i]; b.style.transform = `translate(${s[0].toFixed(1)}px,${s[1].toFixed(1)}px)`; b.style.zIndex = Math.round(1e6 / s[2]); b.querySelector('.placa').style.transform = `scaleY(${achata.toFixed(2)})`; b.classList.toggle('oculto', !planta && escondido(x, y, z)); });
+  if (res && R) { const k = res.onde, x = R.pts[3 * k], y = R.pts[3 * k + 1], s = proj(x, y, malha.alt(R.pts[3 * k + 2])); elPior.hidden = res.pior <= E.tol || !!viagem; elPior.style.transform = `translate(${lim(s[0], 48, larg - 48).toFixed(1)}px,${s[1].toFixed(1)}px)`; }
+  const lados = [[[0.5, 0], [0.5, 1], L.L], [[0, 0.5], [1, 0.5], L.W]];
+  lados.forEach(([a, b, m], i) => { const [A, B] = [a, b].map(p => { const [x, y] = xy(p), n = i ? [p[0] ? 1 : -1, 0] : [0, p[1] ? 1 : -1], e = 0.05 * malha.T; return proj(x + n[0] * e, y + n[1] * e, malha.base); }), s = planta ? (i ? A : A) : A[1] > B[1] ? A : B; txt(cotas[i], Math.round(m) + ' m'); cotas[i].style.transform = `translate(${s[0].toFixed(1)}px,${(s[1] + 4).toFixed(1)}px)`; });
+  const g = L.meu ? Math.atan2(L.meu.s, L.meu.c) : 0, n = [Math.sin(g), Math.cos(g)]; $('norte').firstElementChild.style.rotate = Math.atan2(n[0] * mv.r[0] + n[1] * mv.r[1], -n[0] * Math.sin(cam.az) + n[1] * Math.cos(cam.az)) + 'rad';
+}
+
+// ---------- Gestos ----------
+let mostrarAte = 0;
+function arrastavel(b, i) {
+  let ini = null;
+  b.addEventListener('pointerdown', e => { if (e.button) return; e.preventDefault(); e.stopPropagation(); b.focus({ preventScroll: true }); b.setPointerCapture(e.pointerId); const r = tela.getBoundingClientRect(), [x, y] = xy(alvos()[i]), s = proj(x, y, malha.alt(L.cota(x, y))); ini = { dx: s[0] - (e.clientX - r.left), dy: s[1] - (e.clientY - r.top), antes: JSON.stringify(alvos()), x: e.clientX, y: e.clientY, foi: false }; viagem = null; escolher2(i); });
+  b.addEventListener('pointermove', e => {
+    if (!ini) return; if (!ini.foi && Math.hypot(e.clientX - ini.x, e.clientY - ini.y) < 4) return; ini.foi = movendo = true;
+    const r = tela.getBoundingClientRect(), p = tocar(e.clientX - r.left + ini.dx, e.clientY - r.top + ini.dy, true); if (!p) return;
+    if (podeIr(p)) { alvos()[i] = p; raios(); atualizar(true); } else avisar(L.meu ? 'Fora da área levantada' : 'Aqui não dá para chegar a pé', 1600);
+  });
+  const fim = () => { if (!ini) return; if (ini.foi) { hist.push(ini.antes); guardar(); } ini = null; movendo = false; atualizar(); };
+  b.addEventListener('pointerup', fim); b.addEventListener('pointercancel', fim);
+  b.addEventListener('focus', () => { if (sel !== i && !ini) escolher2(i); });
+  b.addEventListener('keydown', e => {
+    const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key]; if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); return tirar(i); } if (!d) return; e.preventDefault();
+    const k = e.shiftKey ? 1 : 5, p = alvos()[i], q = [lim(p[0] + d[0] * k / L.L, 0, 1), lim(p[1] + d[1] * k / L.W, 0, 1)]; if (podeIr(q)) { lembrarPasso(); alvos()[i] = q; raios(); atualizar(); guardar(); }
+  });
+}
+{
+  const dedos = new Map(); let g = null;
+  tela.addEventListener('pointerdown', e => { tela.setPointerCapture(e.pointerId); dedos.set(e.pointerId, [e.clientX, e.clientY]); const p = [...dedos.values()]; g = p.length === 1 ? { x: e.clientX, y: e.clientY, az: meta.az, el: meta.el, foi: false, bot: e.button || e.shiftKey, px: meta.px, py: meta.py } : { d: Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a: Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]), mx: (p[0][0] + p[1][0]) / 2, my: (p[0][1] + p[1][1]) / 2, zoom: meta.zoom, az: meta.az, px: meta.px, py: meta.py, foi: true }; });
+  tela.addEventListener('pointermove', e => {
+    if (!dedos.has(e.pointerId) || !g) return; dedos.set(e.pointerId, [e.clientX, e.clientY]); const p = [...dedos.values()];
+    if (p.length === 1 && g.d === undefined) {
+      const dx = e.clientX - g.x, dy = e.clientY - g.y; if (!g.foi && Math.hypot(dx, dy) < 7) return; g.foi = true;
+      if (g.bot) { meta.px = g.px + dx / larg * 2; meta.py = g.py - dy / alt * 2; } else { meta.az = g.az - dx * 0.008; if (!planta) meta.el = lim(g.el + dy * 0.006, 0.16, 1.5); }
+    } else if (p.length === 2 && g.d) { const d = Math.hypot(p[0][0] - p[1][0], p[0][1] - p[1][1]), a = Math.atan2(p[1][1] - p[0][1], p[1][0] - p[0][0]); meta.zoom = lim(g.zoom * d / g.d, 0.7, 6); meta.az = g.az + (a - g.a); meta.px = g.px + ((p[0][0] + p[1][0]) / 2 - g.mx) / larg * 2; meta.py = g.py - ((p[0][1] + p[1][1]) / 2 - g.my) / alt * 2; }
+  });
+  const fim = e => {
+    if (g && !g.foi && dedos.size === 1 && e.type === 'pointerup' && R) { const r = tela.getBoundingClientRect(), p = tocar(e.clientX - r.left, e.clientY - r.top); if (p) cravar(p); else escolher2(-1); }
+    dedos.delete(e.pointerId); g = null;
+  };
+  tela.addEventListener('pointerup', fim); tela.addEventListener('pointercancel', fim); tela.addEventListener('contextmenu', e => e.preventDefault());
+  tela.addEventListener('wheel', e => { e.preventDefault(); meta.zoom = lim(meta.zoom * Math.exp(-e.deltaY * 0.0014), 0.7, 6); }, { passive: false });
+  tela.addEventListener('keydown', e => { const d = { ArrowLeft: ['az', .15], ArrowRight: ['az', -.15], ArrowUp: ['el', .1], ArrowDown: ['el', -.1] }[e.key]; if (d) { e.preventDefault(); if (d[0] === 'el') { if (!planta) meta.el = lim(meta.el + d[1], 0.16, 1.5); } else meta.az += d[1]; } else if (e.key === '+' || e.key === '=') meta.zoom = lim(meta.zoom * 1.2, 0.7, 6); else if (e.key === '-') meta.zoom = lim(meta.zoom / 1.2, 0.7, 6); });
+}
+
+// ---------- Ações nos alvos ----------
+const lembrarPasso = () => { hist.push(JSON.stringify(alvos())); if (hist.length > 60) hist.shift(); };
+function escolher2(i) { sel = i; montarAlvos(); raios(); ficha(); sujo = true; }
+function cravar(p) {
+  if (!podeIr(p)) return avisar(L.meu ? 'Fora da área levantada' : 'Aqui não dá para chegar a pé: escolha um ponto sem hachura', 2600);
+  if (alvos().length >= 20) return avisar('O simulador vai até 20 alvos', 2200);
+  lembrarPasso(); alvos().push(p); escolher2(alvos().length - 1); atualizar(); guardar();
+}
+function tirar(i) { lembrarPasso(); alvos().splice(i, 1); escolher2(-1); atualizar(); guardar(); }
+function levar(para, recado) {
+  const n0 = alvos().length, e0 = res.pior; lembrarPasso(); escolher2(-1); const de = alvos().map(p => p.slice()), livre = para.map(p => p.slice()), dest = [];
+  while (de.length > livre.length) { let b = 0, bd = -1; de.forEach((p, i) => { const d = Math.min(...livre.map(q => Math.hypot(p[0] - q[0], p[1] - q[1]))); if (d > bd) { bd = d; b = i; } }); de.splice(b, 1); }
+  for (const p of de) { let b = 0, bd = 9; livre.forEach((q, i) => { const d = Math.hypot((p[0] - q[0]) * L.L, (p[1] - q[1]) * L.W) / malha.T; if (d < bd) { bd = d; b = i; } }); dest.push(livre.splice(b, 1)[0]); }
+  while (livre.length) { const q = livre.shift(); de.push(q.slice()); dest.push(q); }
+  E.alvos[E.local] = de; montarAlvos(); viagem = { de, para: dest, n: n0, antes: e0, recado, t0: performance.now(), d: parado.matches ? 1 : 1100 }; sujo = true;
+}
+
+// ---------- Textos e controles ----------
+let agendado = 0, completo = false;
+function atualizar(leve) {
+  if (!R) return;
+  const c = condicionar(R, alvos().map(noh)), e = new Float32Array(R.K);
+  for (let k = 0; k < R.K; k++) e[k] = Math.log(R.fotos[k] < 2 ? 50 : Math.sqrt(c.V[3 * k + 2]));
+  pos = { V: c.V, am: c.am, logE: e }; res = resumir(R, c.V, E.tol);
+  if (!vis || vis.e.length !== R.K) vis = { e: e.map(x => x + 1.2), a: c.am.slice() };
+  sujo = true; completo ||= !leve; if (!agendado) agendado = requestAnimationFrame(() => { const c = completo; agendado = 0; completo = false; if (res) textos(!c); });
+}
+function textos(leve) {
+  const n = alvos().length, ok = res.pior <= E.tol, p = $('pior'); txt(p, '±' + dist(res.pior)); p.className = ok ? 'terra' : 'agua'; txt(elPior.firstChild, '±' + dist(res.pior));
+  const f = Math.round(res.firme * 100);
+  txt($('frase'), ok ? `Toda a área na tolerância; na média, ±${dist(res.rmsZ)}` : `${f}% da área na tolerância; na média, ±${dist(res.rmsZ)}`);
+  txt($('nalvos'), n === 1 ? '1 alvo' : n + ' alvos'); $('menos').disabled = !n; $('mais').disabled = n >= 20; $('desfazer').disabled = !hist.length;
+  regua(); if (leve) return;
+  txt($('dica'), diagnostico()); botoes(); ficha(); desenharCurva(); norma(); coordenadas(); montarAlvos();
+}
+
+// Explica por que o pior ponto é o pior e o que fazer
+function diagnostico() {
+  const n = alvos().length, v = voo(), k = res.onde, piso = pisoDoVoo();
+  const teto = curva[MAX]?.pior; if (piso > E.tol || teto > E.tol) {
+    const h = Math.floor(v.H * Math.sqrt(Math.max(0, E.tol ** 2 - 0.027 ** 2)) / piso / 5) * 5;
+    return `${teto ? `Nem ${MAX} alvos bem colocados chegam a ±${tolera()} neste voo: o melhor é ±${dist(teto)}.` : `Só o ruído das fotos deste voo já dá ±${dist(piso)}.`} ${h >= 40 && h < v.H ? `Tente voar a cerca de ${h} m.` : 'Essa exatidão pede medida direta no chão, com GNSS ou estação total.'}`;
+  }
+  if (!n) return v.rtk ? 'RTK sem nenhum alvo: a altura do mapa inteiro pode sair deslocada, porque o foco da câmera e a altura do voo se confundem. Um alvo costuma resolver.' : 'Sem alvos, quem segura o mapa é só o GNSS comum do drone, e o erro passa de metro.';
+  if (n < 3 && !v.rtk) return 'Com menos de 3 alvos o mapa ainda pode inclinar como uma mesa sem uma das pernas.';
+  if (res.pior <= E.tol) {
+    const l = alvos().map(noh), w = l.map((_, i) => semUm(R, l, i).pior), m = Math.max(...w);
+    return m <= E.tol ? `Dentro da tolerância, e continua se qualquer alvo se perder (±${dist(m)} no pior caso).` : `Dentro da tolerância, mas sem folga: se o alvo ${w.indexOf(m) + 1} se perder, o pior ponto vai a ±${dist(m)}.`;
+  }
+  const s = (k % R.nu) / (R.nu - 1), t = ((k / R.nu) | 0) / (R.nv - 1), borda = Math.min(s, 1 - s) * L.L < 0.14 * L.L || Math.min(t, 1 - t) * L.W < 0.14 * L.W, z = R.pts[3 * k + 2], fundo = Math.min(...alvos().map(p => Math.abs(L.cota(...xy(p)) - z)));
+  if (malha.z1 - malha.z0 > 30 && fundo > 0.3 * (malha.z1 - malha.z0)) return 'O pior ponto está numa altura onde não há alvo. Erro de foco vira erro de cota nos desníveis: crave um alvo no fundo e outro no topo.';
+  if (!borda) return `O meio do bloco está solto e pode subir ou descer como uma cúpula. Crave um alvo ali${v.obliqua ? '' : ' ou ligue a passagem oblíqua no voo'}.`;
+  return 'A borda está solta: aproxime um alvo dela.';
+}
+const pisoDoVoo = () => { const a = []; for (let k = 0; k < R.K; k++) if (R.vale[k]) a.push(R.pr[3 * k + 2]); a.sort((x, y) => x - y); return Math.sqrt(a[Math.floor(a.length * 0.97)]); };
+
+function botoes() {
+  if (!R) return; const n = alvos().length, c = curva[n], b = $('melhor'), m = $('minimo'), q = curva.findIndex((x, i) => i && x.pior <= E.tol), zero = curva[0] && curva[0].pior <= E.tol;
+  const ja = c && n && res.pior <= c.pior * 1.02; b.classList.toggle('forte', !ok()); b.disabled = !c || !n || ja || n > MAX;
+  txt(b, !n ? 'Crave ao menos 1 alvo' : n > MAX ? `Otimizo até ${MAX} alvos` : !c ? 'Procurando a melhor posição…' : ja ? 'Já é o melhor arranjo' : 'Achar a melhor posição');
+  m.disabled = q < 0 || zero || (n === q && ok()); m.dataset.n = q; const f = $('folga'), nada = curva.length > MAX || fimCurva;
+  txt(m, zero ? 'Cumpre sem alvos' : q > 0 ? `Mínimo: ${q} ${q > 1 ? 'alvos' : 'alvo'}` : nada ? `Nem ${MAX} alvos chegam` : 'Procurando o mínimo…');
+  if (!procurando) { f.disabled = !nada || q < 0 || q >= MAX || zero; txt(f, temFolga() ? `Com folga: ${reserva.alvos.length} alvos` : 'Com folga'); }
+}
+const ok = () => res && res.pior <= E.tol;
+function ficha() {
+  const f = $('ficha'), n = alvos().length, some = sel < 0 || sel >= n || !R; f.hidden = some; $('dica').hidden = !some; if (some) return;
+  const s = semUm(R, alvos().map(noh), sel), v = vistas(alvos()[sel]).length; txt($('ftitulo'), `Alvo ${sel + 1}`);
+  const perde = s.pior > res.pior * 1.03 ? `Se ele se perder, o pior ponto vai a ±${dist(s.pior)}.` : 'Se ele se perder, quase nada muda.';
+  txt($('ftexto'), `Aparece em ${v} fotos. ${perde} ${s.mdb > 3 ? 'Se a altura dele for medida errada, os outros alvos não têm como denunciar.' : `Se a altura dele for medida errada, os outros alvos só denunciam erros acima de ${dist(s.mdb)}.`}`);
+}
+
+// Régua da tolerância: escala logarítmica de 3 a 40 cm pintada com as cores do mapa
+const A0 = Math.log(0.03), A1 = Math.log(0.4), paraX = m => lim((Math.log(m) - A0) / (A1 - A0), 0, 1) * 100;
+function regua() {
+  const x = r => paraX(E.tol * r), T = [0.6, 0.78, 0.9, 1, 1.4, 2.3, 4.5], C = ['t4', 't3', 't2', 't1', 'm1', 'm2', 'm3', 'm4']; let g = '', a = 0;
+  C.forEach((c, i) => { const b = i < 7 ? x(T[i]) : 100; g += `,var(--${c}) ${a.toFixed(2)}% ${b.toFixed(2)}%`; a = b; }); $('faixas').style.background = `linear-gradient(90deg${g})`; const [f1, f2] = $('faixas').children, xt = paraX(E.tol); f1.style.opacity = xt < 34 ? 0 : 1; f2.style.opacity = xt > 72 ? 0 : 1;
+  const w = $('regua').clientWidth, m = $('mpior'), n = $('mtol'), q = paraX(res.pior) / 100 * w, t = paraX(E.tol) / 100 * w, p = lim(t, 66, w - 66);
+  txt(n, `tolerância ±${tolera()}`); n.style.left = p + 'px'; m.hidden = false; m.style.left = lim(q, 5, w - 5) + 'px'; const cabe = Math.abs(p - q) > 112; txt(m, cabe ? 'pior ponto' : '\u00a0'); m.style.left = (cabe ? lim(q, 36, w - 36) : lim(q, 5, w - 5)) + 'px';
+}
+$('marcas').innerHTML = [[0.0425, '0,25 m'], [0.085, '0,5 m'], [0.17, '1 m'], [0.34, '2 m']].map(([v, t]) => `<span class="p" style="left:${paraX(v)}%">${t}</span>`).join('') + '<span class="p leg" style="left:0;translate:0 0;top:85px">espaço entre curvas de nível, classe A do PEC-PCD</span>';
+
+// Gráfico: pior erro para cada número de alvos, em escala logarítmica
+function desenharCurva() {
+  const s = $('curva'), w = s.clientWidth, h = s.clientHeight; if (!w || !R) return;
+  const x0 = 46, x1 = w - 10, y0 = 10, y1 = h - 38, a = Math.log(0.025), b = Math.log(6), X = n => x0 + (n + 0.5) / (MAX + 1) * (x1 - x0), Y = m => y1 - lim((Math.log(m) - a) / (b - a), 0, 1) * (y1 - y0), yt = Y(E.tol), n = alvos().length;
+  let g = `<rect x="${x0}" y="${y0}" width="${x1 - x0}" height="${yt - y0}" fill="var(--m1)"/><rect x="${x0}" y="${yt}" width="${x1 - x0}" height="${y1 - yt}" fill="var(--t2)"/>`;
+  for (const [v, t] of [[0.05, '5 cm'], [0.1, '10'], [0.2, '20'], [0.5, '50'], [1, '1 m'], [4, '4 m']]) g += `<path d="M${x0} ${Y(v)}H${x1}" stroke="#05303c" stroke-opacity=".13"/><text x="${x0 - 7}" y="${Y(v) + 4.5}" text-anchor="end">${t}</text>`;
+  g += `<path d="M${x0} ${yt}H${x1}" stroke="#05303c" stroke-width="2"/>`;
+  const p = curva.map((c, i) => c && [X(i), Y(c.pior)]).filter(Boolean); g += `<polyline points="${p.map(q => q.map(v => v.toFixed(1)).join()).join(' ')}" fill="none" stroke="#05303c" stroke-width="2" stroke-linejoin="round"/>`;
+  const z = curva.map((c, i) => i > 2 && c?.perda && [X(i), Y(c.perda)]).filter(Boolean); if (z.length > 1) g += `<polyline points="${z.map(q => q.map(v => v.toFixed(1)).join()).join(' ')}" fill="none" stroke="#05303c" stroke-width="2" stroke-dasharray="2 5" stroke-linecap="round"/><text x="${z[1][0] + 10}" y="${z[1][1] + 2}" style="fill:#05303c">se um alvo se perder</text>`;
+  for (let i = 0; i <= MAX; i++) { const c = curva[i]; g += `<g class="g" data-n="${i}" ${c && i ? `role="button" tabindex="0" aria-label="Melhor arranjo com ${i} ${i > 1 ? 'alvos' : 'alvo'}: pior ponto ±${dist(c.pior)}"` : ''}><rect class="col" x="${X(i) - (x1 - x0) / (MAX + 1) / 2}" y="${y0}" width="${(x1 - x0) / (MAX + 1)}" height="${h - y0}"/>${c ? `<circle cx="${X(i)}" cy="${Y(c.pior)}" r="4.5" fill="#05303c" stroke="#fff" stroke-width="1.5"/>` : ''}<text x="${X(i)}" y="${y1 + 17}" text-anchor="middle" ${i === n ? 'style="font-weight:700"' : ''}>${i}</text></g>`; }
+  if (n <= MAX) { const y = Y(res.pior), d = curva[n] && Math.abs(y - Y(curva[n].pior)) > 16, dir = X(n) < w - 150; g += `<path d="M${X(n)} ${y}v-22" stroke="#05303c" stroke-width="2"/><path d="M${X(n)} ${y - 23}h18l-4 6.5 4 6.5h-18Z" fill="var(--fita)" stroke="#fff"/><circle cx="${X(n)}" cy="${y}" r="3" fill="#05303c"/>`; if (d) g += `<text x="${X(n) + (dir ? 23 : -8)}" y="${y - 11}" text-anchor="${dir ? 'start' : 'end'}" style="font-weight:600;fill:#05303c">seu arranjo ±${dist(res.pior)}</text>`; }
+  g += `<text x="${x0 + 5}" y="${yt + 16}" style="fill:#05303c">tolerância ±${tolera()}</text>`; if (curva[8]) g += `<text x="${x1 - 6}" y="${Y(curva[8].pior) + 19}" text-anchor="end" style="fill:#05303c">melhor arranjo</text>`;
+  g += `<text x="${x0 + 4}" y="${h - 3}">número de alvos</text>`; s.innerHTML = g;
+  const q = curva.findIndex((c, i) => i > (voo().rtk ? 0 : 2) && c && curva[i + 1] && curva[i + 2] && curva[i + 2].pior > c.pior * 0.9); txt($('tcurva'), q > 0 ? `Depois de ${q} ${q > 1 ? 'alvos' : 'alvo'}, quem limita é o voo` : 'Quantos alvos valem a pena');
+}
+const ro = new ResizeObserver(() => desenharCurva()); ro.observe($('curva'));
+
+function norma() {
+  const c = classificar(R, pos.V, res), cel = x => `<td><b class="${x === '–' ? 'N' : x}">${x}</b></td>`, eq = [0.25, 0.5, 1, 2], es = [500, 1000, 2000, 5000];
+  $('pec').innerHTML = `<tr><th scope="col">Curvas de nível a cada</th>${eq.map(e => `<th scope="col">${e.toLocaleString('pt-BR')} m</th>`).join('')}</tr><tr><td>Altimetria</td>${eq.map(e => cel(c.alt(e))).join('')}</tr><tr><th scope="col">Escala</th>${es.map(e => `<th scope="col">1:${e.toLocaleString('pt-BR')}</th>`).join('')}</tr><tr><td>Planimetria</td>${es.map(e => cel(c.plan(e))).join('')}</tr>`;
+  const a = eq.find(e => c.alt(e) === 'A'); txt($('tpec'), a ? `Atende curvas de ${a.toLocaleString('pt-BR')} m, classe A` : 'Ainda não atende curvas de 2 m, classe A');
+}
+const campo = p => { const [x, y] = xy(p); return [...paraCampo(L, x, y), L.cota(x, y)]; };
+function coordenadas() {
+  const g = L.meu?.geo, f = (v, d) => v.toLocaleString('pt-BR', { minimumFractionDigits: d, maximumFractionDigits: d });
+  $('coords').innerHTML = `<tr><th scope="col">Alvo</th><th scope="col">${g ? 'Longitude' : 'E (m)'}</th><th scope="col">${g ? 'Latitude' : 'N (m)'}</th><th scope="col">Cota (m)</th></tr>` + alvos().map((p, i) => { const [e, n, z] = campo(p); return `<tr><td>${i + 1}</td><td>${f(e, g ? 7 : 1)}</td><td>${f(n, g ? 7 : 1)}</td><td>${f(z, 1)}</td></tr>`; }).join('');
+  txt($('base'), L.meu ? 'No mesmo sistema de coordenadas dos pontos que você enviou.' : 'Metros a partir do canto sudoeste do terreno de exemplo. Em Meu terreno, saem no sistema dos seus pontos.');
+}
+const csv = () => { const g = L.meu?.geo; return (g ? 'ponto,longitude,latitude,cota\n' : 'ponto,E,N,cota\n') + alvos().map((p, i) => { const [e, n, z] = campo(p); return `A${i + 1},${e.toFixed(g ? 8 : 3)},${n.toFixed(g ? 8 : 3)},${z.toFixed(3)}`; }).join('\n') + '\n'; };
+
+// ---------- Voo ----------
+$('camera').innerHTML = Object.entries(CAMERAS).map(([k, c]) => `<option value="${k}">${c.nome}</option>`).join('');
+const DES = [['H', 'Altura de voo', 40, 120, 5, ' m'], ['sf', 'Sobreposição frontal', 60, 90, 5, '%'], ['sl', 'Sobreposição lateral', 50, 85, 5, '%']];
+$('deslizes').innerHTML = DES.map(([k, t, a, b, p]) => `<div class="campo"><label for="d${k}">${t}<output id="o${k}"></output></label><input id="d${k}" type="range" min="${a}" max="${b}" step="${p}"></div>`).join('');
+const CH = [['rtk', 'RTK ou PPK no drone', 'Posição de cada foto com precisão de centímetros'], ['obliqua', 'Passagem oblíqua', 'Duas faixas no meio com a câmera inclinada 30°'], ['cruzada', 'Grade cruzada', 'Repete o voo em faixas perpendiculares'], ['seguir', 'Acompanhar o relevo', 'Mantém a altura constante sobre o chão']];
+$('chaves').innerHTML = CH.map(([k, t, d]) => `<label class="chave"><input type="checkbox" role="switch" id="c${k}"><span><b>${t}</b><small class="suave" style="font-size:14px">${d}</small></span></label>`).join('');
+function pintarVoo() {
+  const v = voo(); $('camera').value = v.cam; for (const [k, , , , , u] of DES) { $('d' + k).value = v[k]; txt($('o' + k), v[k] + u); } for (const [k] of CH) $('c' + k).checked = !!v[k];
+  if (NV) { txt($('tvoo'), `Voo de ${NV.fotos.toLocaleString('pt-BR')} fotos em ${Math.max(1, Math.round(NV.tempo / 60))} min`); txt($('svoo'), `Cada pixel cobre ${num(NV.gsd * 100)} cm do chão (GSD). Área de ${num(NV.area)} ha.`); }
+}
+const mudouVoo = () => { mostrarAte = performance.now() + 3200; guardar(); recalcular(); };
+$('camera').onchange = e => { voo().cam = e.target.value; mudouVoo(); };
+for (const [k, , , , , u] of DES) $('d' + k).oninput = e => { voo()[k] = +e.target.value; txt($('o' + k), e.target.value + u); mudouVoo(); };
+for (const [k] of CH) $('c' + k).onchange = e => { voo()[k] = e.target.checked; mudouVoo(); };
+
+// ---------- Terrenos ----------
+$('locais').innerHTML = [...Object.entries(LOCAIS).map(([k, l]) => [k, l.nome]), ['meu', 'Meu terreno']].map(([k, n]) => `<button data-l="${k}">${n}</button>`).join('');
+function trocar(k) {
+  if (k === 'meu' && !E.meu) { $('importar').hidden = !$('importar').hidden; if (!$('importar').hidden) { $('painel').scrollTop = 0; $('texto').focus({ preventScroll: true }); } return; }
+  $('importar').hidden = k !== 'meu'; $('aviso').classList.add('some'); E.local = k; iniciar(); guardar();
+}
+function iniciar() {
+  L = E.local === 'meu' ? abrirLocal(E.meu) : LOCAIS[E.local]; solo = null; sel = -1; hist = []; R = null; pos = null; res = null; vis = null; curva = []; viagem = null; ptsVersao = -1;
+  if (E.local === 'meu' && !E.alvos.meu) { L.base = undefined; E.alvos.meu = cantosDentro(); }
+  txt($('pior'), '±…'); $('pior').className = 'agua'; txt($('frase'), 'Calculando o ajustamento do bloco…');
+  for (const b of $('locais').children) b.setAttribute('aria-pressed', b.dataset.l === E.local);
+  malha = criarMalha(L); NV = numerosVoo(L, voo()); carregarMalha(); [meta.az, meta.el] = VISTA[E.local]; Object.assign(meta, { zoom: 1, px: 0, py: 0 }); if (planta) { meta.az = 0; meta.el = Math.PI / 2; }
+  Object.assign(cam, meta); if (!parado.matches && !planta) cam.az -= 0.5; montarAlvos(); $('ficha').hidden = true; elPior.hidden = true; sujo = true; recalcular(true);
+  txt($('exag'), malha.ex > 1.05 ? `Neste, o relevo está desenhado ${num(malha.ex)} vezes mais alto que o real.` : '');
+}
+function cantosDentro() { const r = []; for (const [s, t] of CANTOS) { let p = [s, t]; for (let q = 0; q < 30 && !podeIr(p); q++) p = [p[0] + (0.5 - p[0]) * 0.08, p[1] + (0.5 - p[1]) * 0.08]; r.push(p); } return r; }
+$('locais').onclick = e => { const b = e.target.closest('button'); if (b) { trocar(b.dataset.l); b.scrollIntoView({ block: 'nearest', inline: 'center', behavior: parado.matches ? 'auto' : 'smooth' }); } };
+function importar(t) {
+  txt($('erroimp'), ''); try { E.meu = terrenoDePontos(t); } catch (e) { return txt($('erroimp'), e.message); }
+  delete E.alvos.meu; delete E.voos.meu; E.local = 'meu'; const m = E.meu, H = lim(Math.ceil(Math.sqrt(m.L * m.W) / 3.4 / 10) * 10, 60, 120); iniciar(); voo().H = H; mudouVoo(); $('importar').hidden = true; avisar(`${m.n} pontos lidos, área de ${Math.round(m.L)} × ${Math.round(m.W)} m`, 3200);
+}
+$('usar').onclick = () => importar($('texto').value);
+$('arquivo').onchange = async e => { const f = e.target.files[0]; if (!f) return; if (f.size > 12e6) return txt($('erroimp'), 'O arquivo passa de 12 MB. Envie uma versão com menos pontos.'); importar(await f.text()); e.target.value = ''; };
+$('modelo').onclick = () => { let t = 'ponto;E;N;cota\n'; const r = sorteio(4); for (let i = 0; i < 140; i++) { const u = (acaso(i, 1) - .5) * 420, v = (acaso(i, 2) - .5) * (250 - 0.25 * u), x = 245810 + u * 0.88 - v * 0.47, y = 7915420 + u * 0.47 + v * 0.88; t += `${i + 1};${x.toFixed(2)};${y.toFixed(2)};${(872 + 16 * relevo(u / 150 + 2, v / 150 + 6) - 0.03 * u + 0.1 * r()).toFixed(2)}\n`; } $('texto').value = t; importar(t); };
+
+// ---------- Botões ----------
+$('melhor').onclick = () => { const c = curva[alvos().length]; if (c) levar(c.alvos); };
+$('folga').onclick = () => { if (temFolga()) return levar(reserva.alvos, recadoFolga()); const q = +$('minimo').dataset.n, bases = curva.slice(q + 1).map(c => c.alvos); if (!bases.length || procurando) return; procurando = true; $('folga').disabled = true; txt($('folga'), 'Procurando…'); const p = { id: pedido, folga: true, tol: E.tol, bases }; operario ? operario.postMessage(p) : setTimeout(() => atender(p, receber), 30); };
+$('minimo').onclick = e => { const c = curva[+e.currentTarget.dataset.n]; if (c) levar(c.alvos); };
+$('mais').onclick = () => { if (!R) return; if (viagem) return; const q = sugerir(R, alvos().map(noh)); if (q) { lembrarPasso(); alvos().push([q.a / (R.nu - 1), q.b / (R.nv - 1)]); escolher2(alvos().length - 1); atualizar(); guardar(); } };
+$('menos').onclick = () => { if (!R || viagem || !alvos().length) return; const l = alvos().map(noh); let b = 0, bv = Infinity; l.forEach((_, i) => { const v = semUm(R, l, i).pior; if (v < bv) { bv = v; b = i; } }); tirar(b); };
+$('tirar').onclick = () => { if (sel >= 0) tirar(sel); };
+$('desfazer').onclick = () => { if (!hist.length) return; viagem = null; E.alvos[E.local] = JSON.parse(hist.pop()); escolher2(-1); atualizar(); guardar(); };
+$('curva').addEventListener('click', e => { const g = e.target.closest('.g'), c = g && curva[+g.dataset.n]; if (c && +g.dataset.n) levar(c.alvos); });
+$('curva').addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.target.dispatchEvent(new MouseEvent('click', { bubbles: true })); } });
+$('tol').oninput = e => { E.tol = Math.round(Math.exp(A0 + (A1 - A0) * e.target.value / 1000) * 1000) / 1000; for (const m of [0.0425, 0.085, 0.17, 0.34]) if (Math.abs(paraX(m) - e.target.value / 10) < 1.3) E.tol = m; $('tol').setAttribute('aria-valuetext', '±' + tolera()); atualizar(); guardar(); };
+const vista = p => { planta = p; $('vplanta').setAttribute('aria-pressed', p); $('v3d').setAttribute('aria-pressed', !p); [meta.az, meta.el] = p ? [0, Math.PI / 2] : VISTA[E.local]; Object.assign(meta, { zoom: 1, px: 0, py: 0 }); };
+$('v3d').onclick = () => vista(false); $('vplanta').onclick = () => vista(true); $('norte').onclick = () => vista(planta);
+$('bvoo').onclick = () => { verVoo = !verVoo; mostrarAte = 0; $('bvoo').setAttribute('aria-pressed', verVoo); sujo = true; };
+$('bmov').onclick = () => { E.bal = !E.bal; $('bmov').setAttribute('aria-pressed', E.bal); sujo = true; guardar(); if (E.bal) avisar('O relevo balança onde o mapa pode errar (movimento exagerado)', 3000); };
+$('copiar').onclick = async () => { try { await navigator.clipboard.writeText(csv()); avisar('Coordenadas copiadas', 1800); } catch { avisar('O navegador não deixou copiar', 2400); } };
+let sumir = 0; function avisar(t, ms) { const a = $('aviso'); a.textContent = t; a.classList.remove('some'); clearTimeout(sumir); sumir = setTimeout(() => a.classList.add('some'), ms); }
+
+// Arquivo: usa o salvamento do Claude quando existe e o do navegador fora dele
+(async () => {
+  const c = window.claude?.use ? await window.claude.use('downloads').catch(() => null) : null;
+  if (window.claude && !c) return;
+  $('baixar').hidden = false;
+  $('baixar').onclick = async () => {
+    const f = 'alvos_terra_firme.csv', d = csv();
+    if (!c) { const l = document.createElement('a'); l.href = URL.createObjectURL(new Blob([d], { type: 'text/csv' })); l.download = f; l.click(); return; }
+    try { await c.save({ filename: f, data: d }); } catch (e) { if (e?.code !== 'declined') avisar('O arquivo não foi salvo. Use Copiar coordenadas.', 3000); }
+  };
+})();
+
+$('prova').innerHTML = '<tr><th scope="col">Levantamento</th><th scope="col">Erro vertical medido</th><th scope="col">Previsto aqui</th></tr>' + [['Rodovia de 2,1 km, 11 alvos', '5,5 cm', '5,3 cm'], ['Rodovia de 2,1 km, 7 alvos', '8,1 cm', '7,5 cm'], ['Rodovia, 9 alvos de um lado só', '10,5 cm', '27 cm'], ['Rodovia, 4 alvos em dois pares', '39 cm', '66 cm'], ['Área de 17,6 ha, 15 alvos', '5,8 cm', '6,2 cm'], ['Área de 1.225 ha, 1 alvo por 50 fotos', '2,0 pixels', '1,7 pixel']].map(l => `<tr>${l.map(c => `<td>${c}</td>`).join('')}</tr>`).join('');
+$('fontes').innerHTML = [['Ferrer-González et al., 2020', 'https://mdpi.com/2072-4292/12/15/2447'], ['Agüera-Vega et al., 2017', 'https://www2.ual.es/drones/2017/01/'], ['Sanz-Ablanedo et al., 2018', 'https://www.mdpi.com/2072-4292/10/10/1606'], ['James et al., 2017, sobre mapas de precisão', 'https://eprints.whiterose.ac.uk/112711'], ['Štroner et al., 2021, sobre RTK sem alvos', 'https://www.mdpi.com/2072-4292/13/7/1336'], ['EPFL, 2020, sobre prever a qualidade antes do voo', 'https://infoscience.epfl.ch/record/279094?ln=en'], ['tabelas do PEC-PCD', 'https://revistas.utfpr.edu.br/rbgeo/article/download/16685/10498']].map(([t, u]) => `<a href="${u}">${t}</a>`).join('; ') + '.';
+
+// ---------- Início ----------
+function ajustar(manter) { const r = tela.getBoundingClientRect(); larg = r.width || 1; alt = r.height || 1; topoLivre = $('locais').getBoundingClientRect().bottom - r.top; if (!manter) dpr = Math.min(devicePixelRatio || 1, 2); tela.width = Math.round(larg * dpr); tela.height = Math.round(alt * dpr); sujo = true; }
+function comecar(d) {
+  try { lembrar(JSON.parse(localStorage.getItem('terra-firme'))); } catch {} lembrar(d);
+  $('tol').value = paraX(E.tol) * 10; $('bmov').setAttribute('aria-pressed', E.bal); if (!gl) { E.bal = false; $('bmov').hidden = true; } const guia = () => avisar('Arraste os alvos ou toque no terreno', 6000); if (E.bal) { avisar('O relevo balança onde o mapa pode errar', 5000); setTimeout(() => { if (!hist.length) guia(); }, 5400); } else guia();
+  lerCores(); ajustar(); iniciar(); requestAnimationFrame(quadro);
+}
+const rt = new ResizeObserver(() => ajustar(true)); rt.observe($('palco'));
+new MutationObserver(lerCores).observe(raiz, { attributes: true, attributeFilter: ['data-theme'] }); matchMedia('(prefers-color-scheme:dark)').addEventListener('change', lerCores);
+addEventListener('claude:export', e => e.detail.setRows('#coords', alvos().map((p, i) => { const [x, y, z] = campo(p); return { Alvo: String(i + 1), E: x.toFixed(3), N: y.toFixed(3), 'Cota (m)': z.toFixed(3) }; })));
+const quente = window.claude?.hot; quente?.snapshot?.(() => E); quente?.ready ? quente.ready(comecar) : comecar(quente?.data);
+}
+</script>
+</body>
+</html>
